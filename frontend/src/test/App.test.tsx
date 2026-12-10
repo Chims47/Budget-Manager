@@ -2,8 +2,9 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
-import { TOKEN_STORAGE_KEY } from "../api/client";
+import { TOKEN_STORAGE_KEY, formatMinorUnits } from "../api/client";
 import type {
+  BudgetPlanResponse,
   Expense,
   ExpenseListResponse,
   ExpenseSummaryResponse,
@@ -105,6 +106,39 @@ const SAMPLE_SUMMARY: ExpenseSummaryResponse = {
 function setupMockFetch(validToken = "secret-owner-token-12345") {
   let currentExpenses = [...SAMPLE_EXPENSES];
   let currentSummary: ExpenseSummaryResponse = structuredClone(SAMPLE_SUMMARY);
+  let currentPlan: BudgetPlanResponse = {
+    month: "2026-12",
+    currency: "MYR",
+    monthly_income_cents: 500000,
+    monthly_income_amount: "5000.00",
+    savings_target_cents: 100000,
+    savings_target_amount: "1000.00",
+    overall_limit_cents: 350000,
+    overall_limit_amount: "3500.00",
+    allocated_total_cents: 60000,
+    allocated_total_amount: "600.00",
+    unallocated_cents: 290000,
+    unallocated_amount: "2900.00",
+    total_spent_cents: 15000,
+    total_spent_amount: "150.00",
+    remaining_cents: 335000,
+    remaining_amount: "3350.00",
+    categories: [
+      {
+        category: "food",
+        currency: "MYR",
+        limit_cents: 60000,
+        limit_amount: "600.00",
+        spent_cents: 15000,
+        spent_amount: "150.00",
+        remaining_cents: 45000,
+        remaining_amount: "450.00",
+        utilization_pct: 25,
+        expense_count: 2,
+        status: "ok",
+      },
+    ],
+  };
 
   const fetchMock = vi.fn(
     async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
@@ -228,6 +262,91 @@ function setupMockFetch(validToken = "secret-owner-token-12345") {
         const id = url.pathname.split("/").pop() ?? "";
         currentExpenses = currentExpenses.filter((e) => e.id !== id);
         return jsonResponse({ deleted: true, id }, 200);
+      }
+
+      if (url.pathname.match(/^\/api\/v1\/budgets\/[^/]+\/plan$/) && method === "GET") {
+        const curr = url.searchParams.get("currency") ?? "MYR";
+        return jsonResponse({ ...currentPlan, currency: curr }, 200);
+      }
+
+      if (url.pathname.match(/^\/api\/v1\/budgets\/[^/]+\/plan$/) && method === "PUT") {
+        const body = JSON.parse(String(init?.body ?? "{}")) as {
+          currency?: string;
+          monthly_income_amount?: string | null;
+          savings_target_amount?: string | null;
+          overall_limit_amount?: string;
+        };
+        if (body.monthly_income_amount !== undefined) {
+          currentPlan = {
+            ...currentPlan,
+            monthly_income_cents: body.monthly_income_amount
+              ? Math.round(Number(body.monthly_income_amount) * 100)
+              : null,
+            monthly_income_amount: body.monthly_income_amount ?? null,
+          };
+        }
+        if (body.savings_target_amount !== undefined) {
+          currentPlan = {
+            ...currentPlan,
+            savings_target_cents: body.savings_target_amount
+              ? Math.round(Number(body.savings_target_amount) * 100)
+              : null,
+            savings_target_amount: body.savings_target_amount ?? null,
+          };
+        }
+        if (body.overall_limit_amount) {
+          const cap = Math.round(Number(body.overall_limit_amount) * 100);
+          currentPlan = {
+            ...currentPlan,
+            overall_limit_cents: cap,
+            overall_limit_amount: (cap / 100).toFixed(2),
+          };
+        }
+        return jsonResponse(currentPlan, 200);
+      }
+
+      if (url.pathname.match(/^\/api\/v1\/budgets\/[^/]+\/categories\/[^/]+$/) && method === "PUT") {
+        const cat = decodeURIComponent(url.pathname.split("/").pop() ?? "").toLowerCase();
+        const body = JSON.parse(String(init?.body ?? "{}")) as {
+          currency: string;
+          limit_amount: string;
+        };
+        const limitCents = Math.round(Number(body.limit_amount) * 100);
+        const existing = currentPlan.categories.find((c) => c.category === cat);
+        const spent = existing?.spent_cents ?? 0;
+        const nextRow = {
+          category: cat,
+          currency: body.currency,
+          limit_cents: limitCents,
+          limit_amount: (limitCents / 100).toFixed(2),
+          spent_cents: spent,
+          spent_amount: (spent / 100).toFixed(2),
+          remaining_cents: limitCents - spent,
+          remaining_amount: ((limitCents - spent) / 100).toFixed(2),
+          utilization_pct: limitCents > 0 ? Math.round((spent / limitCents) * 1000) / 10 : 0,
+          expense_count: existing?.expense_count ?? 0,
+          status: "ok" as const,
+        };
+        currentPlan = {
+          ...currentPlan,
+          categories: existing
+            ? currentPlan.categories.map((c) => (c.category === cat ? nextRow : c))
+            : [...currentPlan.categories, nextRow],
+        };
+        return jsonResponse(
+          {
+            month: currentPlan.month,
+            currency: body.currency,
+            category: cat,
+            limit_cents: limitCents,
+            limit_amount: (limitCents / 100).toFixed(2),
+          },
+          200
+        );
+      }
+
+      if (url.pathname.match(/^\/api\/v1\/budgets\/[^/]+\/copy-from\/[^/]+$/) && method === "POST") {
+        return jsonResponse(currentPlan, 200);
       }
 
       if (url.pathname.startsWith("/api/v1/budgets/") && method === "PUT") {
@@ -528,5 +647,89 @@ describe("Budget Manager Frontend", () => {
     expect(writeTextMock).toHaveBeenLastCalledWith(
       expect.stringContaining('"source": "sms"')
     );
+  });
+
+  it("supports light/dark theme toggle, budget progressbar meter, and month stepper navigation", async () => {
+    localStorage.setItem(TOKEN_STORAGE_KEY, "valid-token-abc");
+    const fetchMock = setupMockFetch("valid-token-abc");
+    const user = userEvent.setup();
+    render(<App />);
+
+    expect(await screen.findByText("Blue Bottle Coffee")).toBeInTheDocument();
+
+    // Budget progressbar meter renders with ARIA progressbar role
+    const meter = screen.getByRole("progressbar", {
+      name: /usd budget usage/i,
+    });
+    expect(meter).toHaveAttribute("aria-valuenow", "4");
+
+    // Theme toggle switches data-theme attribute between light and dark
+    expect(document.documentElement.getAttribute("data-theme")).toBe("light");
+    await user.click(
+      screen.getByRole("button", { name: /switch to dark theme/i })
+    );
+    expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
+    await user.click(
+      screen.getByRole("button", { name: /switch to light theme/i })
+    );
+    expect(document.documentElement.getAttribute("data-theme")).toBe("light");
+
+    // Month stepper advances month and triggers summary re-fetch
+    const callsBefore = fetchMock.mock.calls.length;
+    await user.click(screen.getByRole("button", { name: /previous month/i }));
+    await waitFor(() => {
+      expect(fetchMock.mock.calls.length).toBeGreaterThan(callsBefore);
+    });
+  });
+
+  it("formats MYR as RM by default and supports Budget Planner targets, category caps, and copy", async () => {
+    expect(formatMinorUnits(1850, "MYR")).toBe("RM 18.50");
+    expect(formatMinorUnits(-2500, "RM")).toBe("-RM 25.00");
+
+    localStorage.setItem(TOKEN_STORAGE_KEY, "valid-token-abc");
+    const fetchMock = setupMockFetch("valid-token-abc");
+    const user = userEvent.setup();
+    render(<App />);
+
+    expect(await screen.findByText("Blue Bottle Coffee")).toBeInTheDocument();
+    // QuickEntryForm defaults to MYR
+    expect(screen.getByLabelText(/^currency$/i)).toHaveValue("MYR");
+
+    // Open Budget Planner tab
+    await user.click(screen.getByRole("button", { name: /budget planner/i }));
+    expect(
+      await screen.findByRole("heading", { name: /monthly budget planner/i })
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText(/planner currency/i)).toHaveValue("MYR");
+    expect(screen.getByText("RM 5,000.00")).toBeInTheDocument();
+    expect(screen.getByText("RM 1,000.00")).toBeInTheDocument();
+
+    // Add a new category cap (transport = RM 300)
+    const catInput = screen.getByLabelText(/^category$/i);
+    await user.clear(catInput);
+    await user.type(catInput, "transport");
+    await user.type(screen.getByLabelText(/monthly limit/i), "300.00");
+    await user.click(screen.getByRole("button", { name: /set category cap/i }));
+
+    await waitFor(() => {
+      const catPut = fetchMock.mock.calls.find(
+        ([u, init]) =>
+          String(u).includes("/api/v1/budgets/") &&
+          String(u).includes("/categories/transport") &&
+          init?.method === "PUT"
+      );
+      expect(catPut).toBeDefined();
+    });
+    expect(await screen.findByText(/of RM 300\.00/)).toBeInTheDocument();
+
+    // Copy Last Month invokes POST /copy-from/
+    await user.click(screen.getByRole("button", { name: /copy last month/i }));
+    await waitFor(() => {
+      const copyCall = fetchMock.mock.calls.find(
+        ([u, init]) =>
+          String(u).includes("/copy-from/") && init?.method === "POST"
+      );
+      expect(copyCall).toBeDefined();
+    });
   });
 });

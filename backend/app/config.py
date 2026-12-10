@@ -90,7 +90,9 @@ def _parse_positive_int(raw: str | None, default: int, name: str) -> int:
 
 
 def _parse_default_currency(raw: str | None) -> str:
-    currency = (raw or "USD").strip().upper()
+    currency = (raw or "MYR").strip().upper()
+    if currency == "RM":
+        return "MYR"
     if len(currency) != 3 or not currency.isalpha():
         raise ValueError("DEFAULT_CURRENCY must be a 3-letter ISO-4217 code.")
     return currency

@@ -91,7 +91,7 @@ def test_e2e_iphone_shortcuts_and_budget_lifecycle(
     workflow_a_payload = _replace_placeholders(
         doc_templates["apple_pay"],
         {
-            "<Shortcut Input: Amount>": "$24.50",
+            "<Shortcut Input: Amount>": "RM 24.50",
             "<Shortcut Input: Merchant>": "Blue Bottle Coffee",
             "<Shortcut Input: Name>": "Apple Card",
             "<Current Date (ISO 8601 with seconds)>": "2026-12-01T02:30:00Z",
@@ -107,7 +107,7 @@ def test_e2e_iphone_shortcuts_and_budget_lifecycle(
     assert exp_a["source"] == "apple_pay"
     assert exp_a["amount_cents"] == 2450
     assert exp_a["amount"] == "24.50"
-    assert exp_a["currency"] == "USD"
+    assert exp_a["currency"] == "MYR"
     assert exp_a["merchant"] == "Blue Bottle Coffee"
     assert exp_a["card_name"] == "Apple Card"
     assert exp_a["parse_status"] == "structured"
@@ -121,8 +121,8 @@ def test_e2e_iphone_shortcuts_and_budget_lifecycle(
 
     # 2. Workflow B — SMS / Bank Notification Automation (parsed + raw_text proof)
     sms_parsed_text = (
-        "Chase Alert: You spent $18.75 at Trader Joe's on card ending in 4321. "
-        "Avail Bal: $942.10."
+        "Maybank Alert: You spent RM18.75 at Trader Joe's on card ending in 4321. "
+        "Avail Bal: RM 942.10."
     )
     workflow_b_parsed = _replace_placeholders(
         doc_templates["sms"],
@@ -150,7 +150,7 @@ def test_e2e_iphone_shortcuts_and_budget_lifecycle(
     assert resp_b1_retry.json()["expense"]["id"] == exp_b1["id"]
 
     # 3. Workflow B — SMS with unrecognized merchant -> needs_review + raw_text proof preserved
-    sms_review_text = "Alert: card *9876 charged $45.00. Ref 778899."
+    sms_review_text = "Alert: card *9876 charged RM 45.00. Ref 778899."
     workflow_b_review = _replace_placeholders(
         doc_templates["sms"],
         {
@@ -199,7 +199,7 @@ def test_e2e_iphone_shortcuts_and_budget_lifecycle(
     # 5. PUT /api/v1/budgets/{month} + timezone-aware GET /api/v1/expenses & summary
     budget_resp = client.put(
         "/api/v1/budgets/2026-12",
-        json={"currency": "USD", "limit_amount": "200.00"},
+        json={"currency": "MYR", "limit_amount": "200.00"},
         headers=auth_headers,
     )
     assert budget_resp.status_code == 200
@@ -237,10 +237,10 @@ def test_e2e_iphone_shortcuts_and_budget_lifecycle(
     expected_dec_ny_cents = 1875 + 4500 + (
         1225 if exp_c["occurred_at"].startswith("2026-12-") else 0
     )
-    usd_row = next(r for r in summary_data["totals_by_currency"] if r["currency"] == "USD")
-    assert usd_row["total_cents"] == expected_dec_ny_cents
-    assert usd_row["budget_cents"] == 20000
-    assert usd_row["remaining_cents"] == 20000 - expected_dec_ny_cents
+    myr_row = next(r for r in summary_data["totals_by_currency"] if r["currency"] == "MYR")
+    assert myr_row["total_cents"] == expected_dec_ny_cents
+    assert myr_row["budget_cents"] == 20000
+    assert myr_row["remaining_cents"] == 20000 - expected_dec_ny_cents
 
     # 6. PATCH promotes needs_review -> structured while keeping raw_text immutable
     patch_resp = client.patch(

@@ -31,10 +31,19 @@ def _reject_bool_int(value: Any) -> Any:
     return value
 
 
+def _coerce_currency_before(value: Any) -> Any:
+    coerced = _coerce_blank_str(value)
+    if isinstance(coerced, str) and coerced.upper() == "RM":
+        return "MYR"
+    return coerced
+
+
 def _normalize_currency_code(value: str | None) -> str | None:
     if value is None:
         return None
     cleaned = value.strip().upper()
+    if cleaned == "RM":
+        return "MYR"
     if len(cleaned) != 3 or not cleaned.isalpha():
         raise ValueError("currency must be a 3-letter ISO-4217 code.")
     return cleaned
@@ -67,9 +76,13 @@ class CaptureExpenseRequest(BaseModel):
 
     _resolved_amount_cents: int | None = PrivateAttr(default=None)
 
+    @field_validator("currency", mode="before")
+    @classmethod
+    def coerce_currency_alias(cls, v: Any) -> Any:
+        return _coerce_currency_before(v)
+
     @field_validator(
         "amount",
-        "currency",
         "merchant",
         "category",
         "card_name",
@@ -152,9 +165,13 @@ class UpdateExpenseRequest(BaseModel):
 
     _resolved_amount_cents: int | None = PrivateAttr(default=None)
 
+    @field_validator("currency", mode="before")
+    @classmethod
+    def coerce_currency_alias(cls, v: Any) -> Any:
+        return _coerce_currency_before(v)
+
     @field_validator(
         "amount",
-        "currency",
         "merchant",
         "category",
         "card_name",
@@ -229,13 +246,18 @@ class UpsertBudgetRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    currency: str = Field(default="USD", min_length=3, max_length=3)
+    currency: str = Field(default="MYR", min_length=3, max_length=3)
     limit_cents: int | None = Field(default=None, ge=0, le=MAX_AMOUNT_CENTS)
     limit_amount: Decimal | float | int | str | None = None
 
     _resolved_limit_cents: int = PrivateAttr(default=0)
 
-    @field_validator("currency", "limit_amount", mode="before")
+    @field_validator("currency", mode="before")
+    @classmethod
+    def coerce_currency_alias(cls, v: Any) -> Any:
+        return _coerce_currency_before(v)
+
+    @field_validator("limit_amount", mode="before")
     @classmethod
     def coerce_blanks(cls, v: Any) -> Any:
         return _coerce_blank_str(v)
@@ -356,6 +378,206 @@ class MonthlyBudgetResponse(BaseModel):
     currency: str
     limit_cents: int
     limit_amount: str
+
+
+class UpsertBudgetPlanRequest(BaseModel):
+    """Input payload for PUT /api/v1/budgets/{month}/plan."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    currency: str = Field(default="MYR", min_length=3, max_length=3)
+    overall_limit_cents: int | None = Field(default=None, ge=0, le=MAX_AMOUNT_CENTS)
+    overall_limit_amount: Decimal | float | int | str | None = None
+    monthly_income_cents: int | None = Field(default=None, ge=0, le=MAX_AMOUNT_CENTS)
+    monthly_income_amount: Decimal | float | int | str | None = None
+    savings_target_cents: int | None = Field(default=None, ge=0, le=MAX_AMOUNT_CENTS)
+    savings_target_amount: Decimal | float | int | str | None = None
+
+    _resolved_overall_limit_cents: int | None = PrivateAttr(default=None)
+    _resolved_monthly_income_cents: int | None = PrivateAttr(default=None)
+    _resolved_savings_target_cents: int | None = PrivateAttr(default=None)
+    _has_overall_limit: bool = PrivateAttr(default=False)
+    _has_monthly_income: bool = PrivateAttr(default=False)
+    _has_savings_target: bool = PrivateAttr(default=False)
+
+    @field_validator("currency", mode="before")
+    @classmethod
+    def coerce_currency_alias(cls, v: Any) -> Any:
+        return _coerce_currency_before(v)
+
+    @field_validator(
+        "overall_limit_amount",
+        "monthly_income_amount",
+        "savings_target_amount",
+        mode="before",
+    )
+    @classmethod
+    def coerce_blanks(cls, v: Any) -> Any:
+        return _coerce_blank_str(v)
+
+    @field_validator(
+        "overall_limit_cents",
+        "monthly_income_cents",
+        "savings_target_cents",
+        mode="before",
+    )
+    @classmethod
+    def validate_int_fields(cls, v: Any) -> Any:
+        return _reject_bool_int(v)
+
+    @field_validator("currency")
+    @classmethod
+    def validate_currency(cls, v: str) -> str:
+        normalized = _normalize_currency_code(v)
+        if normalized is None:
+            raise ValueError("currency is required.")
+        return normalized
+
+    @staticmethod
+    def _resolve_optional_pair(
+        amount_val: Decimal | float | int | str | None,
+        cents_val: int | None,
+        field_prefix: str,
+    ) -> int | None:
+        parsed_cents: int | None = None
+        if amount_val is not None:
+            parsed_cents = parse_amount_to_cents(amount_val, allow_zero=True)
+        if parsed_cents is not None and cents_val is not None:
+            if parsed_cents != cents_val:
+                raise ValueError(f"{field_prefix}_amount and {field_prefix}_cents do not match.")
+        return parsed_cents if parsed_cents is not None else cents_val
+
+    @model_validator(mode="after")
+    def validate_plan_fields(self) -> UpsertBudgetPlanRequest:
+        self._has_overall_limit = (
+            "overall_limit_amount" in self.model_fields_set
+            or "overall_limit_cents" in self.model_fields_set
+        )
+        self._has_monthly_income = (
+            "monthly_income_amount" in self.model_fields_set
+            or "monthly_income_cents" in self.model_fields_set
+        )
+        self._has_savings_target = (
+            "savings_target_amount" in self.model_fields_set
+            or "savings_target_cents" in self.model_fields_set
+        )
+
+        if not (self._has_overall_limit or self._has_monthly_income or self._has_savings_target):
+            raise ValueError(
+                "At least one of overall_limit, monthly_income, or savings_target must be provided."
+            )
+
+        self._resolved_overall_limit_cents = self._resolve_optional_pair(
+            self.overall_limit_amount, self.overall_limit_cents, "overall_limit"
+        )
+        self._resolved_monthly_income_cents = self._resolve_optional_pair(
+            self.monthly_income_amount, self.monthly_income_cents, "monthly_income"
+        )
+        self._resolved_savings_target_cents = self._resolve_optional_pair(
+            self.savings_target_amount, self.savings_target_cents, "savings_target"
+        )
+
+        if self._has_overall_limit and self._resolved_overall_limit_cents is None:
+            raise ValueError("overall_limit cannot be null when provided.")
+
+        return self
+
+    @property
+    def has_overall_limit(self) -> bool:
+        return self._has_overall_limit
+
+    @property
+    def has_monthly_income(self) -> bool:
+        return self._has_monthly_income
+
+    @property
+    def has_savings_target(self) -> bool:
+        return self._has_savings_target
+
+    @property
+    def resolved_overall_limit_cents(self) -> int | None:
+        return self._resolved_overall_limit_cents
+
+    @property
+    def resolved_monthly_income_cents(self) -> int | None:
+        return self._resolved_monthly_income_cents
+
+    @property
+    def resolved_savings_target_cents(self) -> int | None:
+        return self._resolved_savings_target_cents
+
+
+class CopyBudgetPlanRequest(BaseModel):
+    """Input payload for POST /api/v1/budgets/{month}/copy-from/{source_month}."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    currency: str = Field(default="MYR", min_length=3, max_length=3)
+
+    @field_validator("currency", mode="before")
+    @classmethod
+    def coerce_currency_alias(cls, v: Any) -> Any:
+        return _coerce_currency_before(v)
+
+    @field_validator("currency")
+    @classmethod
+    def validate_currency(cls, v: str) -> str:
+        normalized = _normalize_currency_code(v)
+        if normalized is None:
+            raise ValueError("currency is required.")
+        return normalized
+
+
+CategoryBudgetState = Literal["ok", "warning", "over", "unbudgeted"]
+
+
+class CategoryBudgetStatus(BaseModel):
+    category: str
+    currency: str
+    limit_cents: int | None
+    limit_amount: str | None
+    spent_cents: int
+    spent_amount: str
+    remaining_cents: int | None
+    remaining_amount: str | None
+    utilization_pct: float | None
+    expense_count: int
+    status: CategoryBudgetState
+
+
+class CategoryBudgetResponse(BaseModel):
+    month: str
+    currency: str
+    category: str
+    limit_cents: int
+    limit_amount: str
+
+
+class DeleteCategoryBudgetResponse(BaseModel):
+    deleted: bool
+    month: str
+    currency: str
+    category: str
+
+
+class BudgetPlanResponse(BaseModel):
+    month: str
+    currency: str
+    monthly_income_cents: int | None
+    monthly_income_amount: str | None
+    savings_target_cents: int | None
+    savings_target_amount: str | None
+    overall_limit_cents: int | None
+    overall_limit_amount: str | None
+    allocated_total_cents: int
+    allocated_total_amount: str
+    unallocated_cents: int | None
+    unallocated_amount: str | None
+    total_spent_cents: int
+    total_spent_amount: str
+    remaining_cents: int | None
+    remaining_amount: str | None
+    categories: list[CategoryBudgetStatus]
 
 
 class HealthResponse(BaseModel):

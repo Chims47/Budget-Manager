@@ -1,8 +1,10 @@
 import { FormEvent, useState } from "react";
 import {
   ApiError,
+  DEFAULT_CURRENCY,
   deleteExpense,
   formatMinorUnits,
+  normalizeCurrencyInput,
   updateExpense,
 } from "../api/client";
 import type {
@@ -11,6 +13,18 @@ import type {
   ParseStatus,
   UpdateExpensePayload,
 } from "../types/expense";
+import {
+  AlertTriangleIcon,
+  BoltShortcutIcon,
+  CreditCardIcon,
+  EditIcon,
+  GlobeWebIcon,
+  LedgerIcon,
+  MessageSmsIcon,
+  ReceiptProofIcon,
+  SearchIcon,
+  TrashIcon,
+} from "./Icons";
 
 interface ExpenseLedgerProps {
   expenses: Expense[];
@@ -34,6 +48,19 @@ const SOURCE_LABELS: Record<ExpenseSource, string> = {
   shortcut_manual: "Shortcut",
   web_manual: "Web",
 };
+
+function SourceAvatarIcon({ source }: { source: ExpenseSource }) {
+  switch (source) {
+    case "apple_pay":
+      return <CreditCardIcon size={18} />;
+    case "sms":
+      return <MessageSmsIcon size={18} />;
+    case "shortcut_manual":
+      return <BoltShortcutIcon size={18} />;
+    case "web_manual":
+      return <GlobeWebIcon size={18} />;
+  }
+}
 
 function formatTimestamp(iso: string): string {
   const date = new Date(iso);
@@ -63,20 +90,37 @@ export function ExpenseLedger({
   onNeedsReviewOnlyChange,
   onMutated,
 }: ExpenseLedgerProps) {
-  const [expandedProofIds, setExpandedProofIds] = useState<Record<string, boolean>>({});
+  const [expandedProofIds, setExpandedProofIds] = useState<
+    Record<string, boolean>
+  >({});
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editMerchant, setEditMerchant] = useState("");
   const [editAmount, setEditAmount] = useState("");
-  const [editCurrency, setEditCurrency] = useState("USD");
+  const [editCurrency, setEditCurrency] = useState(DEFAULT_CURRENCY);
   const [editCategory, setEditCategory] = useState("");
   const [editCardName, setEditCardName] = useState("");
   const [editNotes, setEditNotes] = useState("");
-  const [editParseStatus, setEditParseStatus] = useState<ParseStatus>("structured");
+  const [editParseStatus, setEditParseStatus] =
+    useState<ParseStatus>("structured");
   const [isSavingEdit, setIsSavingEdit] = useState(false);
 
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+
+  const hasActiveFilters = Boolean(
+    searchQuery.trim() ||
+      sourceFilter ||
+      categoryFilter.trim() ||
+      needsReviewOnly
+  );
+
+  function clearAllFilters() {
+    onSearchQueryChange("");
+    onSourceFilterChange("");
+    onCategoryFilterChange("");
+    onNeedsReviewOnlyChange(false);
+  }
 
   function toggleProof(id: string) {
     setExpandedProofIds((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -115,7 +159,7 @@ export function ExpenseLedger({
     const payload: UpdateExpensePayload = {
       merchant: trimmedMerchant,
       amount: trimmedAmount,
-      currency: editCurrency.trim().toUpperCase(),
+      currency: normalizeCurrencyInput(editCurrency),
       category: editCategory.trim().toLowerCase() || "uncategorized",
       card_name: editCardName.trim() || null,
       notes: editNotes.trim() || null,
@@ -157,25 +201,49 @@ export function ExpenseLedger({
 
   return (
     <section className="panel" aria-labelledby="ledger-heading">
-      <div className="panel-title">
-        <h2 id="ledger-heading" style={{ margin: 0, fontSize: "0.95rem" }}>
-          Expense Ledger
+      <div className="panel-header">
+        <h2 id="ledger-heading" className="panel-title">
+          <span className="panel-title-icon" aria-hidden="true">
+            <LedgerIcon size={15} />
+          </span>
+          <span>Transaction Feed</span>
         </h2>
-        <span className="muted tabular-nums">
-          {total} {total === 1 ? "record" : "records"}
-        </span>
+
+        <div className="ledger-header-meta">
+          {hasActiveFilters && (
+            <button
+              type="button"
+              className="btn btn-sm btn-ghost"
+              onClick={clearAllFilters}
+            >
+              Reset Filters
+            </button>
+          )}
+          <span
+            className="record-count-pill tabular-nums"
+            role="status"
+            aria-atomic="true"
+          >
+            {total} {total === 1 ? "record" : "records"}
+          </span>
+        </div>
       </div>
 
       <div className="filter-bar">
-        <input
-          type="search"
-          aria-label="Search expenses"
-          maxLength={100}
-          className="input"
-          placeholder="Search merchant or SMS proof..."
-          value={searchQuery}
-          onChange={(e) => onSearchQueryChange(e.target.value)}
-        />
+        <div className="search-field-wrap">
+          <span className="search-field-icon" aria-hidden="true">
+            <SearchIcon size={15} />
+          </span>
+          <input
+            type="search"
+            aria-label="Search expenses"
+            maxLength={100}
+            className="input"
+            placeholder="Search merchant or SMS proof..."
+            value={searchQuery}
+            onChange={(e) => onSearchQueryChange(e.target.value)}
+          />
+        </div>
 
         <select
           aria-label="Filter by source"
@@ -185,7 +253,7 @@ export function ExpenseLedger({
             onSourceFilterChange(e.target.value as ExpenseSource | "")
           }
         >
-          <option value="">All sources</option>
+          <option value="">All channels</option>
           <option value="apple_pay">Apple Pay</option>
           <option value="sms">SMS</option>
           <option value="shortcut_manual">Shortcut</option>
@@ -203,12 +271,7 @@ export function ExpenseLedger({
         />
 
         <label
-          className="btn"
-          style={{
-            justifyContent: "flex-start",
-            background: needsReviewOnly ? "var(--status-warning-bg)" : undefined,
-            borderColor: needsReviewOnly ? "#FDE68A" : undefined,
-          }}
+          className={`review-filter-toggle ${needsReviewOnly ? "active" : ""}`}
         >
           <input
             type="checkbox"
@@ -220,22 +283,56 @@ export function ExpenseLedger({
       </div>
 
       {error && (
-        <div className="alert alert-error" role="alert">
+        <div
+          className="alert alert-error"
+          role="alert"
+          style={{ marginBottom: 12 }}
+        >
           {error}
         </div>
       )}
 
       {actionError && (
-        <div className="alert alert-error" role="alert">
+        <div
+          className="alert alert-error"
+          role="alert"
+          style={{ marginBottom: 12 }}
+        >
           {actionError}
         </div>
       )}
 
       {isLoading && expenses.length === 0 ? (
-        <div className="empty-state">Loading expenses...</div>
+        <div className="empty-state">
+          <span className="empty-state-icon" aria-hidden="true">
+            <LedgerIcon size={20} />
+          </span>
+          <p className="empty-state-title">Loading transactions...</p>
+        </div>
       ) : expenses.length === 0 ? (
         <div className="empty-state">
-          No expenses match the current filters.
+          <span className="empty-state-icon" aria-hidden="true">
+            <ReceiptProofIcon size={20} />
+          </span>
+          <p className="empty-state-title">
+            {hasActiveFilters
+              ? "No transactions match your filters"
+              : "Your ledger is ready"}
+          </p>
+          <p className="empty-state-desc">
+            {hasActiveFilters
+              ? "Try clearing one or more filters to view all captured transactions for this month."
+              : "Add an expense from Quick Entry or trigger an iPhone Apple Pay / SMS Shortcut to see transactions appear here instantly."}
+          </p>
+          {hasActiveFilters && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={clearAllFilters}
+            >
+              Clear Active Filters
+            </button>
+          )}
         </div>
       ) : (
         <div className="ledger-list">
@@ -243,101 +340,148 @@ export function ExpenseLedger({
             const isProofOpen = Boolean(expandedProofIds[expense.id]);
             const isEditing = editingId === expense.id;
             const isConfirmingDelete = confirmDeleteId === expense.id;
+            const needsReview = expense.parse_status === "needs_review";
 
             return (
-              <article key={expense.id} className="ledger-row">
+              <article
+                key={expense.id}
+                className={`ledger-row ${
+                  needsReview ? "needs-review-row" : ""
+                }`}
+              >
                 <div className="ledger-row-main">
-                  <div className="ledger-merchant-col">
-                    <div className="ledger-merchant">{expense.merchant}</div>
-                    <div className="ledger-meta">
-                      <span className="badge">
-                        {SOURCE_LABELS[expense.source] ?? expense.source}
-                      </span>
-                      <span className="badge">{expense.category}</span>
-                      {expense.parse_status === "needs_review" && (
-                        <span className="badge badge-warning">Needs Review</span>
-                      )}
-                      {expense.card_name && <span>{expense.card_name}</span>}
-                      <span className="tabular-nums">
-                        {formatTimestamp(expense.occurred_at)}
-                      </span>
-                    </div>
-                    {expense.notes && (
-                      <div className="muted" style={{ marginTop: 4 }}>
-                        {expense.notes}
+                  <div className="ledger-row-left">
+                    <span
+                      className={`source-avatar ${expense.source}`}
+                      aria-hidden="true"
+                    >
+                      <SourceAvatarIcon source={expense.source} />
+                    </span>
+
+                    <div className="ledger-merchant-col">
+                      <div className="ledger-merchant-line">
+                        <span className="ledger-merchant">
+                          {expense.merchant}
+                        </span>
+                        {needsReview && (
+                          <span className="badge badge-warning">
+                            <AlertTriangleIcon size={12} />
+                            <span>Needs Review</span>
+                          </span>
+                        )}
                       </div>
-                    )}
+
+                      <div className="ledger-meta">
+                        <span className="badge badge-source">
+                          {SOURCE_LABELS[expense.source] ?? expense.source}
+                        </span>
+                        <span className="badge">{expense.category}</span>
+                        {expense.card_name && (
+                          <>
+                            <span className="meta-dot" aria-hidden="true">
+                              &bull;
+                            </span>
+                            <span>{expense.card_name}</span>
+                          </>
+                        )}
+                        <span className="meta-dot" aria-hidden="true">
+                          &bull;
+                        </span>
+                        <span className="tabular-nums">
+                          {formatTimestamp(expense.occurred_at)}
+                        </span>
+                      </div>
+
+                      {expense.notes && (
+                        <div className="ledger-note">{expense.notes}</div>
+                      )}
+                    </div>
                   </div>
 
                   <div className="ledger-amount-col">
                     <div className="ledger-amount tabular-nums">
                       {formatMinorUnits(expense.amount_cents, expense.currency)}
                     </div>
-                    <div className="muted">{expense.currency}</div>
+                    <div className="ledger-currency-sub">
+                      {expense.currency}
+                    </div>
                   </div>
                 </div>
 
-                <div className="ledger-actions">
-                  {expense.raw_text && (
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      aria-expanded={isProofOpen}
-                      onClick={() => toggleProof(expense.id)}
-                    >
-                      {isProofOpen ? "Hide Proof" : "View Proof"}
-                    </button>
-                  )}
-
-                  {!isEditing && (
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      onClick={() => startEdit(expense)}
-                    >
-                      Edit
-                    </button>
-                  )}
-
-                  {!isConfirmingDelete ? (
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-danger-outline"
-                      onClick={() => {
-                        setConfirmDeleteId(expense.id);
-                        setEditingId(null);
-                        setActionError(null);
-                      }}
-                    >
-                      Delete
-                    </button>
-                  ) : (
-                    <>
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-danger"
-                        disabled={deletingId === expense.id}
-                        onClick={() => handleConfirmDelete(expense.id)}
-                      >
-                        {deletingId === expense.id
-                          ? "Deleting..."
-                          : "Confirm Delete"}
-                      </button>
+                <div className="ledger-row-footer">
+                  <div className="ledger-actions">
+                    {expense.raw_text && (
                       <button
                         type="button"
                         className="btn btn-sm"
-                        disabled={deletingId === expense.id}
-                        onClick={() => setConfirmDeleteId(null)}
+                        aria-expanded={isProofOpen}
+                        onClick={() => toggleProof(expense.id)}
                       >
-                        Cancel
+                        <ReceiptProofIcon size={13} />
+                        <span>{isProofOpen ? "Hide Proof" : "View Proof"}</span>
                       </button>
-                    </>
-                  )}
+                    )}
+
+                    {!isEditing && (
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => startEdit(expense)}
+                      >
+                        <EditIcon size={13} />
+                        <span>Edit</span>
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="ledger-actions">
+                    {!isConfirmingDelete ? (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-danger-outline"
+                        onClick={() => {
+                          setConfirmDeleteId(expense.id);
+                          setEditingId(null);
+                          setActionError(null);
+                        }}
+                      >
+                        <TrashIcon size={13} />
+                        <span>Delete</span>
+                      </button>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-danger"
+                          disabled={deletingId === expense.id}
+                          onClick={() => handleConfirmDelete(expense.id)}
+                        >
+                          {deletingId === expense.id
+                            ? "Deleting..."
+                            : "Confirm Delete"}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          disabled={deletingId === expense.id}
+                          onClick={() => setConfirmDeleteId(null)}
+                        >
+                          Cancel
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </div>
 
                 {isProofOpen && expense.raw_text && (
-                  <div className="proof-box" aria-label="Transaction proof">
-                    {expense.raw_text}
+                  <div className="proof-drawer">
+                    <div className="proof-drawer-header">
+                      <ReceiptProofIcon size={12} />
+                      <span>Immutable Raw SMS / Capture Proof</span>
+                    </div>
+                    <div className="proof-box" aria-label="Transaction proof">
+                      {expense.raw_text}
+                    </div>
                   </div>
                 )}
 
@@ -360,7 +504,9 @@ export function ExpenseLedger({
                     </div>
 
                     <div className="field">
-                      <label htmlFor={`edit-amount-${expense.id}`}>Amount</label>
+                      <label htmlFor={`edit-amount-${expense.id}`}>
+                        Amount
+                      </label>
                       <input
                         id={`edit-amount-${expense.id}`}
                         type="number"
@@ -416,7 +562,9 @@ export function ExpenseLedger({
                     </div>
 
                     <div className="field">
-                      <label htmlFor={`edit-status-${expense.id}`}>Status</label>
+                      <label htmlFor={`edit-status-${expense.id}`}>
+                        Status
+                      </label>
                       <select
                         id={`edit-status-${expense.id}`}
                         className="select"

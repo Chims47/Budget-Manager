@@ -54,7 +54,7 @@ Key variables:
   python -c "import secrets; print(secrets.token_urlsafe(32))"
   ```
 - `CORS_ORIGINS`: Comma-separated allowed browser origins (default `http://localhost:5173,http://127.0.0.1:5173`).
-- `DEFAULT_CURRENCY`: Fallback 3-letter ISO-4217 currency code (default `USD`).
+- `DEFAULT_CURRENCY`: Fallback 3-letter ISO-4217 currency code (default `MYR`, displayed as `RM`; `"RM"` alias accepted).
 - `DEFAULT_TIMEZONE`: Fallback IANA timezone for monthly summaries (default `UTC`).
 
 ### 2. Backend Setup & Database Migration

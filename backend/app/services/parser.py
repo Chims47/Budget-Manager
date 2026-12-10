@@ -10,15 +10,16 @@ MAX_AMOUNT_CENTS = 1_000_000_000  # 10,000,000.00 in uniform minor-unit=2 scalin
 _CENT_QUANT = Decimal("0.01")
 
 SUPPORTED_CURRENCIES = frozenset(
-    {"USD", "CAD", "EUR", "GBP", "CNY", "JPY", "AUD", "SGD", "HKD"}
+    {"MYR", "USD", "CAD", "EUR", "GBP", "CNY", "JPY", "AUD", "SGD", "HKD"}
 )
+_DOLLAR_CURRENCIES = frozenset({"USD", "CAD", "AUD", "SGD", "HKD", "NZD"})
 
 _EXPLICIT_AMOUNT_PREFIX_RE = re.compile(
-    r"^(?:CA\$|AU\$|HK\$|NZ\$|US\$|S\$|RMB|USD|CAD|EUR|GBP|CNY|JPY|AUD|SGD|HKD|[$€£¥￥]|人民币)\s*",
+    r"^(?:CA\$|AU\$|HK\$|NZ\$|US\$|S\$|RMB|MYR|RM(?!B)|USD|CAD|EUR|GBP|CNY|JPY|AUD|SGD|HKD|[$€£¥￥]|人民币)\s*",
     re.IGNORECASE,
 )
 _EXPLICIT_AMOUNT_SUFFIX_RE = re.compile(
-    r"\s*(?:USD|CAD|EUR|GBP|CNY|JPY|AUD|SGD|HKD|元|円)$",
+    r"\s*(?:MYR|RM(?!B)|USD|CAD|EUR|GBP|CNY|JPY|AUD|SGD|HKD|元|円)$",
     re.IGNORECASE,
 )
 _EXPLICIT_NUMBER_RE = re.compile(
@@ -27,10 +28,10 @@ _EXPLICIT_NUMBER_RE = re.compile(
 
 # Candidate amount extraction from free-form SMS/notification text
 _SMS_CANDIDATE_RE = re.compile(
-    r"(?P<prefix>CA\$|AU\$|HK\$|NZ\$|US\$|S\$|RMB|USD|CAD|EUR|GBP|CNY|JPY|AUD|SGD|HKD|[$€£¥￥]|人民币)?"
+    r"(?P<prefix>CA\$|AU\$|HK\$|NZ\$|US\$|S\$|RMB|MYR|(?<![A-Za-z])RM(?!B)|USD|CAD|EUR|GBP|CNY|JPY|AUD|SGD|HKD|[$€£¥￥]|人民币)?"
     r"\s*"
     r"(?P<number>(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)"
-    r"(?:\s*(?P<suffix>USD|CAD|EUR|GBP|CNY|JPY|AUD|SGD|HKD|元|円))?",
+    r"(?:\s*(?P<suffix>MYR|RM(?!B)|USD|CAD|EUR|GBP|CNY|JPY|AUD|SGD|HKD|元|円))?",
     re.IGNORECASE,
 )
 
@@ -68,8 +69,9 @@ _MERCHANT_PATTERNS: tuple[re.Pattern[str], ...] = (
 )
 
 _ISO_IN_TEXT_RE = re.compile(
-    r"(?i)\b(USD|CAD|EUR|GBP|CNY|JPY|AUD|SGD|HKD)\b"
+    r"(?i)\b(MYR|USD|CAD|EUR|GBP|CNY|JPY|AUD|SGD|HKD)\b"
 )
+_RM_IN_TEXT_RE = re.compile(r"(?i)(?<![A-Za-z])RM(?![A-Za-z])")
 
 
 class UnparseableAmountError(Exception):
@@ -181,6 +183,8 @@ def _currency_from_token(token: str | None, *, text: str, default_currency: str)
     if not token:
         return None
     upper = token.strip().upper()
+    if upper in {"RM", "MYR"}:
+        return "MYR"
     if upper in {"CA$", "CAD"}:
         return "CAD"
     if upper in {"AU$", "AUD"}:
@@ -204,13 +208,13 @@ def _currency_from_token(token: str | None, *, text: str, default_currency: str)
             return "JPY"
         return "CNY"
     if upper == "$":
-        return default_currency
+        return default_currency if default_currency in _DOLLAR_CURRENCIES else "USD"
     if upper in SUPPORTED_CURRENCIES:
         return upper
     return None
 
 
-def detect_currency(raw_text: str, default_currency: str = "USD") -> str:
+def detect_currency(raw_text: str, default_currency: str = "MYR") -> str:
     """Detect ISO-4217 currency code from raw_text or return default_currency."""
     text_upper = raw_text.upper()
 
@@ -228,6 +232,9 @@ def detect_currency(raw_text: str, default_currency: str = "USD") -> str:
     if iso_match:
         return iso_match.group(1).upper()
 
+    if _RM_IN_TEXT_RE.search(raw_text):
+        return "MYR"
+
     if "€" in raw_text:
         return "EUR"
     if "£" in raw_text:
@@ -241,7 +248,7 @@ def detect_currency(raw_text: str, default_currency: str = "USD") -> str:
     if "円" in raw_text:
         return "JPY"
     if "$" in raw_text:
-        return default_currency
+        return default_currency if default_currency in _DOLLAR_CURRENCIES else "USD"
 
     return default_currency
 
@@ -263,7 +270,7 @@ def _extract_amount_and_tag(raw_text: str) -> tuple[int, str | None]:
         # Skip if glued directly to ASCII letters or dots (e.g., "v2.0" or "USD18.50abc")
         if num_start > 0 and raw_text[num_start - 1] == "." and not match.group("prefix"):
             continue
-        if match_start > 0 and raw_text[match_start - 1].isalpha() and not match.group("prefix"):
+        if num_start > 0 and raw_text[num_start - 1].isalpha() and not match.group("prefix"):
             continue
         if (
             match_end < len(raw_text)
@@ -357,13 +364,15 @@ def parse_expense_inputs(
     amount_cents: int | None = None,
     currency: str | None = None,
     merchant: str | None = None,
-    default_currency: str = "USD",
+    default_currency: str = "MYR",
 ) -> ParsedExpense:
     """Resolve amount_cents, currency, merchant, and parse_status deterministically."""
     clean_raw = normalize_blank(raw_text)
     clean_currency = normalize_blank(currency)
     clean_merchant = normalize_blank(merchant)
-    normalized_default_currency = default_currency.strip().upper() or "USD"
+    normalized_default_currency = default_currency.strip().upper() or "MYR"
+    if normalized_default_currency == "RM":
+        normalized_default_currency = "MYR"
 
     had_structured_amount = amount_cents is not None
     had_structured_merchant = clean_merchant is not None

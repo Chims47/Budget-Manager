@@ -1,7 +1,9 @@
 import type {
   ApiErrorEnvelope,
+  BudgetPlanResponse,
   CaptureExpensePayload,
   CaptureExpenseResponse,
+  CategoryBudgetResponse,
   Expense,
   ExpenseListResponse,
   ExpenseSource,
@@ -9,9 +11,11 @@ import type {
   MonthlyBudgetResponse,
   ParseStatus,
   UpdateExpensePayload,
+  UpsertBudgetPlanPayload,
 } from "../types/expense";
 
 export const TOKEN_STORAGE_KEY = "bm_api_token";
+export const DEFAULT_CURRENCY = "MYR";
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/+$/, "");
 
@@ -55,8 +59,24 @@ export function getLocalTimeZone(): string {
   }
 }
 
+export function normalizeCurrencyInput(raw: string): string {
+  const cleaned = (raw || DEFAULT_CURRENCY).trim().toUpperCase();
+  return cleaned === "RM" ? "MYR" : cleaned;
+}
+
 export function formatMinorUnits(cents: number, currency: string): string {
-  const code = (currency || "USD").toUpperCase();
+  const code = normalizeCurrencyInput(currency);
+  const isNegative = cents < 0;
+  const absValue = Math.abs(cents) / 100;
+
+  if (code === "MYR") {
+    const formattedNum = new Intl.NumberFormat("en-MY", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(absValue);
+    return isNegative ? `-RM ${formattedNum}` : `RM ${formattedNum}`;
+  }
+
   const value = cents / 100;
   try {
     return new Intl.NumberFormat(undefined, {
@@ -194,10 +214,13 @@ export async function updateExpense(
   id: string,
   payload: UpdateExpensePayload
 ): Promise<{ expense: Expense }> {
-  return request<{ expense: Expense }>(`/api/v1/expenses/${encodeURIComponent(id)}`, {
-    method: "PATCH",
-    body: JSON.stringify(payload),
-  });
+  return request<{ expense: Expense }>(
+    `/api/v1/expenses/${encodeURIComponent(id)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }
+  );
 }
 
 export async function deleteExpense(
@@ -221,9 +244,88 @@ export async function upsertMonthlyBudget(
     {
       method: "PUT",
       body: JSON.stringify({
-        currency: currency.trim().toUpperCase(),
+        currency: normalizeCurrencyInput(currency),
         limit_amount: limitAmount.trim(),
       }),
+    }
+  );
+}
+
+export async function fetchBudgetPlan(
+  month: string,
+  currency: string = DEFAULT_CURRENCY,
+  signal?: AbortSignal
+): Promise<BudgetPlanResponse> {
+  const params = new URLSearchParams();
+  params.set("currency", normalizeCurrencyInput(currency));
+  params.set("tz", getLocalTimeZone());
+  return request<BudgetPlanResponse>(
+    `/api/v1/budgets/${encodeURIComponent(month)}/plan?${params.toString()}`,
+    { signal }
+  );
+}
+
+export async function upsertBudgetPlan(
+  month: string,
+  payload: UpsertBudgetPlanPayload
+): Promise<BudgetPlanResponse> {
+  const params = new URLSearchParams();
+  params.set("tz", getLocalTimeZone());
+  return request<BudgetPlanResponse>(
+    `/api/v1/budgets/${encodeURIComponent(month)}/plan?${params.toString()}`,
+    {
+      method: "PUT",
+      body: JSON.stringify({
+        ...payload,
+        currency: normalizeCurrencyInput(payload.currency),
+      }),
+    }
+  );
+}
+
+export async function upsertCategoryBudget(
+  month: string,
+  category: string,
+  currency: string,
+  limitAmount: string
+): Promise<CategoryBudgetResponse> {
+  return request<CategoryBudgetResponse>(
+    `/api/v1/budgets/${encodeURIComponent(month)}/categories/${encodeURIComponent(category.trim().toLowerCase())}`,
+    {
+      method: "PUT",
+      body: JSON.stringify({
+        currency: normalizeCurrencyInput(currency),
+        limit_amount: limitAmount.trim(),
+      }),
+    }
+  );
+}
+
+export async function deleteCategoryBudget(
+  month: string,
+  category: string,
+  currency: string = DEFAULT_CURRENCY
+): Promise<{ deleted: boolean; month: string; currency: string; category: string }> {
+  const params = new URLSearchParams();
+  params.set("currency", normalizeCurrencyInput(currency));
+  return request(
+    `/api/v1/budgets/${encodeURIComponent(month)}/categories/${encodeURIComponent(category.trim().toLowerCase())}?${params.toString()}`,
+    { method: "DELETE" }
+  );
+}
+
+export async function copyBudgetPlan(
+  month: string,
+  sourceMonth: string,
+  currency: string = DEFAULT_CURRENCY
+): Promise<BudgetPlanResponse> {
+  const params = new URLSearchParams();
+  params.set("tz", getLocalTimeZone());
+  return request<BudgetPlanResponse>(
+    `/api/v1/budgets/${encodeURIComponent(month)}/copy-from/${encodeURIComponent(sourceMonth)}?${params.toString()}`,
+    {
+      method: "POST",
+      body: JSON.stringify({ currency: normalizeCurrencyInput(currency) }),
     }
   );
 }
