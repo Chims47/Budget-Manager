@@ -5,6 +5,7 @@ import {
   CopyIcon,
   CreditCardIcon,
   MessageSmsIcon,
+  QrCodeIcon,
   SmartphoneIcon,
 } from "./Icons";
 
@@ -51,6 +52,17 @@ const WORKFLOW_C_JSON = JSON.stringify(
   2
 );
 
+const WORKFLOW_D_JSON = JSON.stringify(
+  {
+    source: "tng_ewallet",
+    raw_text: "<Extracted Text from Image>",
+    occurred_at: "<Current Date (ISO 8601 with seconds)>",
+    idempotency_key: "tng-<Shortcut UUID>",
+  },
+  null,
+  2
+);
+
 export function ShortcutsGuide() {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
@@ -79,7 +91,9 @@ export function ShortcutsGuide() {
         <div className="step-card">
           <span className="step-number">1</span>
           <div>
-            <p className="step-card-title">Configure Endpoint &amp; Bearer Key</p>
+            <p className="step-card-title">
+              Configure Endpoint &amp; Bearer Key
+            </p>
             <p className="step-card-desc">
               Add a <strong>Get Contents of URL</strong> action set to{" "}
               <code>POST</code> with your personal token header.
@@ -91,8 +105,8 @@ export function ShortcutsGuide() {
           <div>
             <p className="step-card-title">Pick an iPhone Trigger</p>
             <p className="step-card-desc">
-              Automate Apple Pay Wallet taps, bank SMS alerts, or an Action
-              Button quick-entry prompt.
+              Capture Touch &apos;n Go eWallet receipts with 1-tap Back Tap OCR,
+              Apple Pay taps, SMS alerts, or Action Button quick-entry.
             </p>
           </div>
         </div>
@@ -175,6 +189,88 @@ export function ShortcutsGuide() {
               </div>
               <pre className="code-block">{HEADERS_TEMPLATE}</pre>
             </div>
+          </div>
+        </div>
+      </section>
+
+      <section
+        className="panel workflow-card workflow-card-featured"
+        aria-labelledby="workflow-d-heading"
+      >
+        <div className="copy-row">
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <span className="source-avatar tng_ewallet" aria-hidden="true">
+              <QrCodeIcon size={18} />
+            </span>
+            <div>
+              <h3
+                id="workflow-d-heading"
+                className="panel-title"
+                style={{ margin: 0 }}
+              >
+                Workflow D — Touch &apos;n Go eWallet (1-Tap Screenshot OCR)
+              </h3>
+              <span className="badge badge-status-ok" style={{ marginTop: 4 }}>
+                Recommended for TNG / DuitNow QR
+              </span>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => copyText("workflow-d", WORKFLOW_D_JSON)}
+          >
+            {copiedKey === "workflow-d" ? (
+              <CheckIcon size={13} />
+            ) : (
+              <CopyIcon size={13} />
+            )}
+            <span>
+              {copiedKey === "workflow-d"
+                ? "Copied JSON"
+                : "Copy Workflow D JSON"}
+            </span>
+          </button>
+        </div>
+
+        <div className="field-row-equal" style={{ alignItems: "start" }}>
+          <div>
+            <p className="muted" style={{ margin: 0 }}>
+              iOS does not trigger Shortcuts on third-party push notifications,
+              so the fastest zero-typing way for Touch &apos;n Go eWallet is a{" "}
+              <strong>1-tap Back Tap / Action Button</strong> shortcut right on
+              the <em>Payment Successful</em> screen:
+            </p>
+            <ol className="tng-steps-list">
+              <li>
+                Create a Shortcut named <code>Log TNG Receipt</code> with 4
+                actions: <strong>Take Screenshot</strong> &rarr;{" "}
+                <strong>Extract Text from Image</strong> &rarr;{" "}
+                <strong>UUID</strong> &rarr;{" "}
+                <strong>Get Contents of URL</strong> (<code>POST</code> JSON).
+              </li>
+              <li>
+                Bind it to{" "}
+                <strong>
+                  Settings &rarr; Accessibility &rarr; Touch &rarr; Back Tap
+                  &rarr; Double Tap
+                </strong>{" "}
+                (or the iPhone Action Button).
+              </li>
+              <li>
+                Our backend automatically parses <code>RM</code> /{" "}
+                <code>-RM</code> amounts, multiline <code>Merchant</code> /{" "}
+                <code>Paid to</code> labels, DuitNow QR, and Toll deductions
+                while ignoring <code>eWallet Balance</code> / <code>Baki</code>.
+              </li>
+            </ol>
+          </div>
+
+          <div className="code-block-wrap" style={{ marginTop: 0 }}>
+            <div className="code-block-bar">
+              <span>source: &quot;tng_ewallet&quot;</span>
+            </div>
+            <pre className="code-block">{WORKFLOW_D_JSON}</pre>
           </div>
         </div>
       </section>
@@ -263,8 +359,8 @@ export function ShortcutsGuide() {
             <p className="muted" style={{ margin: 0 }}>
               Trigger: Shortcuts &rarr; Automation &rarr;{" "}
               <strong>Message</strong> (keywords like <code>spent</code>,{" "}
-              <code>charged</code>). Parses amount &amp; preserves{" "}
-              <code>raw_text</code> proof.
+              <code>charged</code>, <code>RM</code>). Parses amount &amp;
+              preserves <code>raw_text</code> proof.
             </p>
           </div>
           <div className="code-block-wrap">
@@ -281,7 +377,10 @@ export function ShortcutsGuide() {
         >
           <div>
             <div className="copy-row" style={{ marginBottom: 8 }}>
-              <span className="source-avatar shortcut_manual" aria-hidden="true">
+              <span
+                className="source-avatar shortcut_manual"
+                aria-hidden="true"
+              >
                 <BoltShortcutIcon size={18} />
               </span>
               <button

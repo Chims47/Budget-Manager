@@ -1063,6 +1063,11 @@ pre {
   color: var(--source-web-fg);
 }
 
+.source-avatar.tng_ewallet {
+  background: var(--source-tng-bg);
+  color: var(--source-tng-fg);
+}
+
 .ledger-merchant-col {
   min-width: 0;
   flex: 1;
@@ -1314,6 +1319,21 @@ pre {
   margin: 0;
 }
 
+.workflow-card-featured {
+  border-color: var(--accent-brand-border);
+  box-shadow: var(--shadow-sm);
+}
+
+.tng-steps-list {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+
 .workflows-grid {
   display: grid;
   grid-template-columns: 1fr;
@@ -1321,7 +1341,22 @@ pre {
 }
 
 @media (min-width: 980px) {
-  .workflows-grid {
+  .workflow-card-featured {
+  border-color: var(--accent-brand-border);
+  box-shadow: var(--shadow-sm);
+}
+
+.tng-steps-list {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+
+.workflows-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }

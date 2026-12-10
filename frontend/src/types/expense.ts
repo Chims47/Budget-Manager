@@ -2,7 +2,8 @@ export type ExpenseSource =
   | "apple_pay"
   | "sms"
   | "shortcut_manual"
-  | "web_manual";
+  | "web_manual"
+  | "tng_ewallet";
 
 export type ParseStatus = "structured" | "parsed" | "needs_review";
 

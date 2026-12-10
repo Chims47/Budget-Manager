@@ -251,3 +251,14 @@ export function ArrowUpRightIcon(props: IconProps) {
     </BaseIcon>
   );
 }
+
+export function QrCodeIcon(props: IconProps) {
+  return (
+    <BaseIcon {...props}>
+      <rect x="3" y="3" width="6" height="6" rx="1" />
+      <rect x="15" y="3" width="6" height="6" rx="1" />
+      <rect x="3" y="15" width="6" height="6" rx="1" />
+      <path d="M15 15h2v2h-2zM19 15h2v2h-2zM15 19h2v2h-2zM19 19h2v2h-2z" />
+    </BaseIcon>
+  );
+}

@@ -19,6 +19,7 @@ import {
   GlobeWebIcon,
   LedgerIcon,
   MessageSmsIcon,
+  QrCodeIcon,
 } from "./Icons";
 
 interface SummaryStripProps {
@@ -38,6 +39,7 @@ const SOURCE_LABELS: Record<ExpenseSource, string> = {
   sms: "SMS",
   shortcut_manual: "Shortcut",
   web_manual: "Web",
+  tng_ewallet: "Touch 'n Go",
 };
 
 function shiftYearMonth(ym: string, deltaMonths: number): string {
@@ -63,6 +65,8 @@ function SourceMiniIcon({ source }: { source: ExpenseSource }) {
       return <BoltShortcutIcon size={13} />;
     case "web_manual":
       return <GlobeWebIcon size={13} />;
+    case "tng_ewallet":
+      return <QrCodeIcon size={13} />;
   }
 }
 

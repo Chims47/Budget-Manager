@@ -631,6 +631,9 @@ describe("Budget Manager Frontend", () => {
     expect(
       screen.getByRole("heading", { name: /workflow c/i })
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: /workflow d/i })
+    ).toBeInTheDocument();
 
     expect(document.body.textContent).toContain("<YOUR_CAPTURE_TOKEN>");
     expect(document.body.textContent).not.toContain(secretToken);
@@ -646,6 +649,13 @@ describe("Budget Manager Frontend", () => {
     );
     expect(writeTextMock).toHaveBeenLastCalledWith(
       expect.stringContaining('"source": "sms"')
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: /copy workflow d json/i })
+    );
+    expect(writeTextMock).toHaveBeenLastCalledWith(
+      expect.stringContaining('"source": "tng_ewallet"')
     );
   });
 
