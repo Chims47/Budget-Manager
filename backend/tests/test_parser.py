@@ -1,0 +1,192 @@
+"""Unit tests for deterministic SMS/shortcut parser and currency-amount normalization."""
+
+from __future__ import annotations
+
+from decimal import Decimal
+
+import pytest
+
+from app.services.parser import (
+    UnparseableAmountError,
+    format_cents,
+    normalize_blank,
+    parse_amount_to_cents,
+    parse_expense_inputs,
+)
+
+
+def test_normalize_blank() -> None:
+    assert normalize_blank(None) is None
+    assert normalize_blank("") is None
+    assert normalize_blank("   \t\n  ") is None
+    assert normalize_blank("  Starbucks  ") == "Starbucks"
+
+
+def test_parse_amount_to_cents_valid_formats() -> None:
+    assert parse_amount_to_cents("18.50") == 1850
+    assert parse_amount_to_cents("$18.50") == 1850
+    assert parse_amount_to_cents("CA$1,234.56") == 123456
+    assert parse_amount_to_cents("18.50 USD") == 1850
+    assert parse_amount_to_cents("€24.90") == 2490
+    assert parse_amount_to_cents("£12.00") == 1200
+    assert parse_amount_to_cents("RMB 42.00") == 4200
+    assert parse_amount_to_cents("¥128.50") == 12850
+    assert parse_amount_to_cents("1000") == 100000  # uniform minor-unit=2
+    assert parse_amount_to_cents(Decimal("12.345")) == 1235  # ROUND_HALF_UP
+    assert parse_amount_to_cents(Decimal("0.005")) == 1
+    assert parse_amount_to_cents(18.5) == 1850
+    assert parse_amount_to_cents(0, allow_zero=True) == 0
+    assert format_cents(123456) == "1234.56"
+    assert format_cents(-500) == "-5.00"
+
+
+@pytest.mark.parametrize(
+    "bad_amount",
+    [
+        "",
+        "   ",
+        "NaN",
+        "inf",
+        "-Infinity",
+        float("nan"),
+        float("inf"),
+        0,
+        "0.00",
+        "0.004",
+        -5,
+        "-$10.00",
+        "10000000.01",
+        "1,23.45",
+        "abc",
+        True,
+    ],
+)
+def test_parse_amount_to_cents_rejects_invalid(bad_amount: object) -> None:
+    with pytest.raises(ValueError):
+        parse_amount_to_cents(bad_amount)  # type: ignore[arg-type]
+
+
+def test_sms_multinumber_ignores_card_suffix_and_balance() -> None:
+    parsed = parse_expense_inputs(
+        raw_text=(
+            "Your card ending in 1234 was charged $18.50 at Starbucks on 12/10/2026. "
+            "Available balance: $1,200.00."
+        )
+    )
+    assert parsed.amount_cents == 1850
+    assert parsed.currency == "USD"
+    assert parsed.merchant == "Starbucks"
+    assert parsed.parse_status == "parsed"
+
+
+def test_sms_multinumber_ignores_card_limit_and_masked_card() -> None:
+    parsed = parse_expense_inputs(
+        raw_text="Card xx9876: 42.75 USD spent at Trader Joe's. Credit limit is $5,000.00."
+    )
+    assert parsed.amount_cents == 4275
+    assert parsed.currency == "USD"
+    assert parsed.merchant == "Trader Joe's"
+    assert parsed.parse_status == "parsed"
+
+
+def test_sms_chinese_bank_alert() -> None:
+    parsed = parse_expense_inputs(
+        raw_text="您尾号1234的信用卡于12月10日消费人民币88.50元，商户：瑞幸咖啡，可用余额5000.00元。"
+    )
+    assert parsed.amount_cents == 8850
+    assert parsed.currency == "CNY"
+    assert parsed.merchant == "瑞幸咖啡"
+    assert parsed.parse_status == "parsed"
+
+
+def test_sms_chinese_zai_merchant_pattern() -> None:
+    parsed = parse_expense_inputs(
+        raw_text="您的银行卡尾号5678在星巴克消费￥36.00，当前余额12000.00元"
+    )
+    assert parsed.amount_cents == 3600
+    assert parsed.currency == "CNY"
+    assert parsed.merchant == "星巴克"
+    assert parsed.parse_status == "parsed"
+
+
+@pytest.mark.parametrize(
+    ("raw_text", "expected_currency", "expected_cents"),
+    [
+        ("Spent CA$24.99 at Tim Hortons", "CAD", 2499),
+        ("Paid AU$15.00 at Woolworths", "AUD", 1500),
+        ("Charged HK$88.00 at Maxim's", "HKD", 8800),
+        ("Spent S$12.30 at Toast Box", "SGD", 1230),
+        ("Charged €24.90 at Pret A Manger", "EUR", 2490),
+        ("Paid £9.50 at Boots", "GBP", 950),
+        ("Spent ¥1200 JPY at Lawson", "JPY", 120000),
+        ("Spent ¥58.00 at FamilyMart", "CNY", 5800),
+        ("Paid $10.00 at Corner Cafe", "CAD", 1000),
+    ],
+)
+def test_currency_detection_and_default_currency(
+    raw_text: str, expected_currency: str, expected_cents: int
+) -> None:
+    parsed = parse_expense_inputs(raw_text=raw_text, default_currency="CAD")
+    assert parsed.currency == expected_currency
+    assert parsed.amount_cents == expected_cents
+
+
+def test_merchant_patterns_and_needs_review_fallback() -> None:
+    paid_to = parse_expense_inputs(raw_text="You paid $19.25 to Blue Bottle Coffee on 2026-12-10")
+    assert paid_to.merchant == "Blue Bottle Coffee"
+    assert paid_to.parse_status == "parsed"
+
+    merchant_label = parse_expense_inputs(
+        raw_text="Alert: $11.00 spent. Merchant: Whole Foods Market."
+    )
+    assert merchant_label.merchant == "Whole Foods Market"
+    assert merchant_label.parse_status == "parsed"
+
+    fallback = parse_expense_inputs(raw_text="Card 1234 charged $15.00.")
+    assert fallback.amount_cents == 1500
+    assert fallback.merchant == "Unknown Merchant"
+    assert fallback.parse_status == "needs_review"
+
+
+def test_structured_status() -> None:
+    parsed = parse_expense_inputs(
+        raw_text=None,
+        amount_cents=2500,
+        currency="usd",
+        merchant="  Sweetgreen ",
+    )
+    assert parsed.amount_cents == 2500
+    assert parsed.currency == "USD"
+    assert parsed.merchant == "Sweetgreen"
+    assert parsed.parse_status == "structured"
+
+
+def test_at_symbol_unicode_emoji_and_huge_amounts() -> None:
+    at_merchant = parse_expense_inputs(raw_text="Spent $18.50 @ Blue Bottle on 2026-12-10")
+    assert at_merchant.merchant == "Blue Bottle"
+    assert at_merchant.amount_cents == 1850
+
+    unicode_merchant = parse_expense_inputs(raw_text="Charged €24.90 at Café René")
+    assert unicode_merchant.merchant == "Café René"
+    assert unicode_merchant.currency == "EUR"
+
+    cjk_merchant = parse_expense_inputs(raw_text="Spent ¥1200 JPY at 東京カフェ")
+    assert cjk_merchant.merchant == "東京カフェ"
+    assert cjk_merchant.currency == "JPY"
+    assert cjk_merchant.amount_cents == 120000
+
+    emoji_merchant = parse_expense_inputs(raw_text="Spent $12.50 at ☕ Bean & Leaf")
+    assert emoji_merchant.merchant == "☕ Bean & Leaf"
+
+    with pytest.raises(ValueError):
+        parse_amount_to_cents("123456789012345678901234567890.12")
+    with pytest.raises(ValueError):
+        parse_amount_to_cents(123456789012345678901234567890)
+
+
+def test_unparseable_amount_raises() -> None:
+    with pytest.raises(UnparseableAmountError):
+        parse_expense_inputs(raw_text="Bank notice: Available balance is $500.00.")
+
+    with pytest.raises(UnparseableAmountError):
+        parse_expense_inputs(raw_text="Hello there, no numbers here")
