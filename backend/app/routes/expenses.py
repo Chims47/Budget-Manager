@@ -104,13 +104,23 @@ def resolve_timezone(tz_param: str | None, default_tz: str) -> ZoneInfo:
 
 
 def validate_month(month: str) -> str:
-    """Validate YYYY-MM month format."""
+    """Validate YYYY-MM month format and supported year bounds (1900-2100)."""
     if not MONTH_RE.match(month):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail={
                 "code": "VALIDATION_ERROR",
                 "message": "month must be in YYYY-MM format.",
+                "details": [],
+            },
+        )
+    year = int(month[:4])
+    if year < 1900 or year > 2100:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={
+                "code": "VALIDATION_ERROR",
+                "message": "month year must be between 1900 and 2100.",
                 "details": [],
             },
         )
@@ -182,62 +192,6 @@ def capture_expense(
 
     with get_conn() as conn:
         with conn.cursor(row_factory=dict_row) as cur:
-            if effective_key is not None:
-                cur.execute(
-                    f"""
-                    INSERT INTO expenses (
-                      id, amount_cents, currency, merchant, category, source,
-                      card_name, raw_text, notes, parse_status, idempotency_key, occurred_at
-                    )
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                    ON CONFLICT (idempotency_key) DO NOTHING
-                    RETURNING {_EXPENSE_COLUMNS}
-                    """,
-                    (
-                        expense_id,
-                        parsed.amount_cents,
-                        parsed.currency,
-                        parsed.merchant,
-                        category,
-                        payload.source,
-                        payload.card_name,
-                        payload.raw_text,
-                        payload.notes,
-                        parsed.parse_status,
-                        effective_key,
-                        occurred_at,
-                    ),
-                )
-                inserted = cur.fetchone()
-                if inserted is not None:
-                    conn.commit()
-                    response.status_code = status.HTTP_201_CREATED
-                    return CaptureExpenseResponse(
-                        expense=_row_to_expense(inserted),
-                        deduplicated=False,
-                    )
-
-                cur.execute(
-                    f"SELECT {_EXPENSE_COLUMNS} FROM expenses WHERE idempotency_key = %s",
-                    (effective_key,),
-                )
-                existing = cur.fetchone()
-                conn.commit()
-                if existing is None:
-                    raise HTTPException(
-                        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                        detail={
-                            "code": "INTERNAL_ERROR",
-                            "message": "Idempotency lookup failed.",
-                            "details": [],
-                        },
-                    )
-                response.status_code = status.HTTP_200_OK
-                return CaptureExpenseResponse(
-                    expense=_row_to_expense(existing),
-                    deduplicated=True,
-                )
-
             cur.execute(
                 f"""
                 INSERT INTO expenses (
@@ -245,6 +199,7 @@ def capture_expense(
                   card_name, raw_text, notes, parse_status, idempotency_key, occurred_at
                 )
                 VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                ON CONFLICT (idempotency_key) DO NOTHING
                 RETURNING {_EXPENSE_COLUMNS}
                 """,
                 (
@@ -258,18 +213,42 @@ def capture_expense(
                     payload.raw_text,
                     payload.notes,
                     parsed.parse_status,
-                    None,
+                    effective_key,
                     occurred_at,
                 ),
             )
-            created = cur.fetchone()
-            conn.commit()
+            inserted = cur.fetchone()
+            if inserted is not None:
+                conn.commit()
+                response.status_code = status.HTTP_201_CREATED
+                return CaptureExpenseResponse(
+                    expense=_row_to_expense(inserted),
+                    deduplicated=False,
+                )
 
-    response.status_code = status.HTTP_201_CREATED
-    return CaptureExpenseResponse(
-        expense=_row_to_expense(created),
-        deduplicated=False,
-    )
+            if effective_key is not None:
+                cur.execute(
+                    f"SELECT {_EXPENSE_COLUMNS} FROM expenses WHERE idempotency_key = %s",
+                    (effective_key,),
+                )
+                existing = cur.fetchone()
+                conn.commit()
+                if existing is not None:
+                    response.status_code = status.HTTP_200_OK
+                    return CaptureExpenseResponse(
+                        expense=_row_to_expense(existing),
+                        deduplicated=True,
+                    )
+
+            conn.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail={
+                    "code": "INTERNAL_ERROR",
+                    "message": "Failed to persist expense.",
+                    "details": [],
+                },
+            )
 
 
 @router.get("", response_model=ExpenseListResponse)

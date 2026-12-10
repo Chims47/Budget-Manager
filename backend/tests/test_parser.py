@@ -161,6 +161,29 @@ def test_structured_status() -> None:
     assert parsed.parse_status == "structured"
 
 
+def test_at_symbol_unicode_emoji_and_huge_amounts() -> None:
+    at_merchant = parse_expense_inputs(raw_text="Spent $18.50 @ Blue Bottle on 2026-12-10")
+    assert at_merchant.merchant == "Blue Bottle"
+    assert at_merchant.amount_cents == 1850
+
+    unicode_merchant = parse_expense_inputs(raw_text="Charged €24.90 at Café René")
+    assert unicode_merchant.merchant == "Café René"
+    assert unicode_merchant.currency == "EUR"
+
+    cjk_merchant = parse_expense_inputs(raw_text="Spent ¥1200 JPY at 東京カフェ")
+    assert cjk_merchant.merchant == "東京カフェ"
+    assert cjk_merchant.currency == "JPY"
+    assert cjk_merchant.amount_cents == 120000
+
+    emoji_merchant = parse_expense_inputs(raw_text="Spent $12.50 at ☕ Bean & Leaf")
+    assert emoji_merchant.merchant == "☕ Bean & Leaf"
+
+    with pytest.raises(ValueError):
+        parse_amount_to_cents("123456789012345678901234567890.12")
+    with pytest.raises(ValueError):
+        parse_amount_to_cents(123456789012345678901234567890)
+
+
 def test_unparseable_amount_raises() -> None:
     with pytest.raises(UnparseableAmountError):
         parse_expense_inputs(raw_text="Bank notice: Available balance is $500.00.")

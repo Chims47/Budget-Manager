@@ -55,12 +55,12 @@ _DATE_TIME_SUFFIX_RE = re.compile(r"^(?:\s*[/-]\d|\s*:\d|\s*[年月日时分])")
 
 _MERCHANT_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(
-        r"(?i)\b(?:at|@)\s+([A-Za-z0-9&'’._\- ]{2,60}?)"
-        r"(?=\s+(?:on|for|using|with|via|dated)\b|[.,;!\n]|$)"
+        r"(?i)(?:\bat|(?<!\w)@)\s+([^\n.,;!?]{2,60}?)"
+        r"(?=\s+(?:on|for|using|with|via|dated)\b|[.,;!?\n]|$)"
     ),
     re.compile(
-        r"(?i)\bpaid\s+.*?\bto\s+([A-Za-z0-9&'’._\- ]{2,60}?)"
-        r"(?=\s+(?:on|for|using|with)\b|[.,;!\n]|$)"
+        r"(?i)\bpaid\s+(?:(?!\bpaid\b)[^\n!?]){0,80}?\bto\s+([^\n.,;!?]{2,60}?)"
+        r"(?=\s+(?:on|for|using|with)\b|[.,;!?\n]|$)"
     ),
     re.compile(r"(?i)\bmerchant[:\s]+([^\n.,;]{2,60})"),
     re.compile(r"在([^\s，。,]{2,40}?)(?:消费|支出|付款)"),
@@ -158,7 +158,13 @@ def parse_amount_to_cents(
         if dec <= 0:
             raise ValueError("Amount must be greater than zero.")
 
-    quantized = dec.quantize(_CENT_QUANT, rounding=ROUND_HALF_UP)
+    if dec > Decimal("10000001"):
+        raise ValueError("Amount exceeds allowed bounds.")
+
+    try:
+        quantized = dec.quantize(_CENT_QUANT, rounding=ROUND_HALF_UP)
+    except InvalidOperation as exc:
+        raise ValueError("Amount exceeds decimal precision bounds.") from exc
     cents = int(quantized * 100)
 
     if allow_zero:
