@@ -1,5 +1,6 @@
 import { FormEvent, useState } from "react";
 import { ApiError, captureExpense } from "../api/client";
+import { PlusIcon } from "./Icons";
 
 interface QuickEntryFormProps {
   onExpenseCaptured: () => void;
@@ -17,7 +18,10 @@ const COMMON_CATEGORIES = [
 ];
 
 function createIdempotencyKey(): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+  if (
+    typeof crypto !== "undefined" &&
+    typeof crypto.randomUUID === "function"
+  ) {
     return `web-${crypto.randomUUID()}`;
   }
   return `web-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
@@ -90,9 +94,15 @@ export function QuickEntryForm({ onExpenseCaptured }: QuickEntryFormProps) {
 
   return (
     <section className="panel" aria-labelledby="quick-entry-heading">
-      <h2 id="quick-entry-heading" className="panel-title">
-        Quick Entry
-      </h2>
+      <div className="panel-header">
+        <h2 id="quick-entry-heading" className="panel-title">
+          <span className="panel-title-icon" aria-hidden="true">
+            <PlusIcon size={15} />
+          </span>
+          <span>Quick Entry</span>
+        </h2>
+        <span className="badge badge-source">Web Manual</span>
+      </div>
 
       <form className="field-grid" onSubmit={handleSubmit}>
         <div className="field-row-2">
@@ -104,7 +114,7 @@ export function QuickEntryForm({ onExpenseCaptured }: QuickEntryFormProps) {
               step="0.01"
               min="0.01"
               inputMode="decimal"
-              className="input tabular-nums"
+              className="input amount-input-hero tabular-nums"
               placeholder="18.50"
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
@@ -119,7 +129,8 @@ export function QuickEntryForm({ onExpenseCaptured }: QuickEntryFormProps) {
               id="qe-currency"
               type="text"
               maxLength={3}
-              className="input"
+              className="input tabular-nums"
+              style={{ fontWeight: 700, textAlign: "center" }}
               value={currency}
               onChange={(e) => setCurrency(e.target.value.toUpperCase())}
               disabled={isSubmitting}
@@ -143,7 +154,7 @@ export function QuickEntryForm({ onExpenseCaptured }: QuickEntryFormProps) {
           />
         </div>
 
-        <div className="field-row-2" style={{ gridTemplateColumns: "1fr 1fr" }}>
+        <div className="field-row-equal">
           <div className="field">
             <label htmlFor="qe-category">Category</label>
             <input
@@ -194,10 +205,11 @@ export function QuickEntryForm({ onExpenseCaptured }: QuickEntryFormProps) {
 
         <button
           type="submit"
-          className="btn btn-primary"
+          className="btn btn-primary btn-block"
           disabled={isSubmitting}
         >
-          {isSubmitting ? "Capturing..." : "Add Expense"}
+          <PlusIcon size={16} />
+          <span>{isSubmitting ? "Capturing..." : "Add Expense"}</span>
         </button>
 
         {errorMsg && (

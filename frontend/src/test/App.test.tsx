@@ -529,4 +529,37 @@ describe("Budget Manager Frontend", () => {
       expect.stringContaining('"source": "sms"')
     );
   });
+
+  it("supports light/dark theme toggle, budget progressbar meter, and month stepper navigation", async () => {
+    localStorage.setItem(TOKEN_STORAGE_KEY, "valid-token-abc");
+    const fetchMock = setupMockFetch("valid-token-abc");
+    const user = userEvent.setup();
+    render(<App />);
+
+    expect(await screen.findByText("Blue Bottle Coffee")).toBeInTheDocument();
+
+    // Budget progressbar meter renders with ARIA progressbar role
+    const meter = screen.getByRole("progressbar", {
+      name: /usd budget usage/i,
+    });
+    expect(meter).toHaveAttribute("aria-valuenow", "4");
+
+    // Theme toggle switches data-theme attribute between light and dark
+    expect(document.documentElement.getAttribute("data-theme")).toBe("light");
+    await user.click(
+      screen.getByRole("button", { name: /switch to dark theme/i })
+    );
+    expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
+    await user.click(
+      screen.getByRole("button", { name: /switch to light theme/i })
+    );
+    expect(document.documentElement.getAttribute("data-theme")).toBe("light");
+
+    // Month stepper advances month and triggers summary re-fetch
+    const callsBefore = fetchMock.mock.calls.length;
+    await user.click(screen.getByRole("button", { name: /previous month/i }));
+    await waitFor(() => {
+      expect(fetchMock.mock.calls.length).toBeGreaterThan(callsBefore);
+    });
+  });
 });
