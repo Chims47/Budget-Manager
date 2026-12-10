@@ -46,17 +46,16 @@ const WORKFLOW_C_JSON = JSON.stringify(
 export function ShortcutsGuide() {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
-  const origin =
-    typeof window !== "undefined" && window.location?.origin
-      ? window.location.origin
-      : "https://<your-api-host>";
-  const endpointUrl = `${origin}${CAPTURE_PATH}`;
+  const apiBase =
+    (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/+$/, "") ||
+    (typeof window !== "undefined" ? window.location.origin : "") ||
+    "https://<your-api-host>";
+  const endpointUrl = `${apiBase}${CAPTURE_PATH}`;
 
   async function copyText(key: string, text: string) {
+    if (!navigator.clipboard?.writeText) return;
     try {
-      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-        await navigator.clipboard.writeText(text);
-      }
+      await navigator.clipboard.writeText(text);
       setCopiedKey(key);
       window.setTimeout(() => {
         setCopiedKey((current) => (current === key ? null : current));

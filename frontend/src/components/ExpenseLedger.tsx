@@ -5,7 +5,12 @@ import {
   formatMinorUnits,
   updateExpense,
 } from "../api/client";
-import type { Expense, ExpenseSource, ParseStatus } from "../types/expense";
+import type {
+  Expense,
+  ExpenseSource,
+  ParseStatus,
+  UpdateExpensePayload,
+} from "../types/expense";
 
 interface ExpenseLedgerProps {
   expenses: Expense[];
@@ -90,7 +95,7 @@ export function ExpenseLedger({
     setEditParseStatus(expense.parse_status);
   }
 
-  async function handleSaveEdit(event: FormEvent, id: string) {
+  async function handleSaveEdit(event: FormEvent, expense: Expense) {
     event.preventDefault();
     setActionError(null);
 
@@ -107,17 +112,22 @@ export function ExpenseLedger({
       return;
     }
 
+    const payload: UpdateExpensePayload = {
+      merchant: trimmedMerchant,
+      amount: trimmedAmount,
+      currency: editCurrency.trim().toUpperCase(),
+      category: editCategory.trim().toLowerCase() || "uncategorized",
+      card_name: editCardName.trim() || null,
+      notes: editNotes.trim() || null,
+    };
+
+    if (editParseStatus !== expense.parse_status) {
+      payload.parse_status = editParseStatus;
+    }
+
     setIsSavingEdit(true);
     try {
-      await updateExpense(id, {
-        merchant: trimmedMerchant,
-        amount: trimmedAmount,
-        currency: editCurrency.trim().toUpperCase(),
-        category: editCategory.trim().toLowerCase() || "uncategorized",
-        card_name: editCardName.trim() || null,
-        notes: editNotes.trim() || null,
-        parse_status: editParseStatus,
-      });
+      await updateExpense(expense.id, payload);
       setEditingId(null);
       onMutated();
     } catch (err) {
@@ -160,6 +170,7 @@ export function ExpenseLedger({
         <input
           type="search"
           aria-label="Search expenses"
+          maxLength={100}
           className="input"
           placeholder="Search merchant or SMS proof..."
           value={searchQuery}
@@ -184,6 +195,7 @@ export function ExpenseLedger({
         <input
           type="text"
           aria-label="Filter by category"
+          maxLength={64}
           className="input"
           placeholder="Filter category..."
           value={categoryFilter}
@@ -332,7 +344,7 @@ export function ExpenseLedger({
                 {isEditing && (
                   <form
                     className="inline-edit-form"
-                    onSubmit={(e) => handleSaveEdit(e, expense.id)}
+                    onSubmit={(e) => handleSaveEdit(e, expense)}
                   >
                     <div className="field">
                       <label htmlFor={`edit-merchant-${expense.id}`}>

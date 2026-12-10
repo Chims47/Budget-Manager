@@ -201,15 +201,23 @@ function setupMockFetch(validToken = "secret-owner-token-12345") {
             body.amount !== undefined
               ? Math.round(Number(body.amount) * 100)
               : item.amount_cents;
+          const nextMerchant = body.merchant
+            ? String(body.merchant)
+            : item.merchant;
+          const nextParseStatus: Expense["parse_status"] =
+            body.parse_status !== undefined
+              ? (body.parse_status as Expense["parse_status"])
+              : item.parse_status === "needs_review" &&
+                  nextMerchant !== "Unknown Merchant"
+                ? "structured"
+                : item.parse_status;
           return {
             ...item,
-            merchant: body.merchant ? String(body.merchant) : item.merchant,
+            merchant: nextMerchant,
             category: body.category ? String(body.category) : item.category,
             amount_cents: nextAmountCents,
             amount: (nextAmountCents / 100).toFixed(2),
-            parse_status:
-              (body.parse_status as Expense["parse_status"]) ??
-              item.parse_status,
+            parse_status: nextParseStatus,
           };
         });
         const updated = currentExpenses.find((e) => e.id === id);
@@ -371,7 +379,10 @@ describe("Budget Manager Frontend", () => {
     );
     expect(proof.querySelector("script")).toBeNull();
 
-    // Filter via source select
+    // Filter via source select (should not redundantly re-fetch summary)
+    const summaryCountBeforeFilter = fetchMock.mock.calls.filter(([u]) =>
+      String(u).includes("/api/v1/expenses/summary")
+    ).length;
     await user.selectOptions(
       screen.getByLabelText(/filter by source/i),
       "sms"
@@ -380,16 +391,33 @@ describe("Budget Manager Frontend", () => {
       expect(screen.queryByText("Blue Bottle Coffee")).not.toBeInTheDocument();
     });
     expect(screen.getByText("Unknown Merchant")).toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.filter(([u]) =>
+        String(u).includes("/api/v1/expenses/summary")
+      ).length
+    ).toBe(summaryCountBeforeFilter);
 
-    // Inline edit SMS item
-    await user.click(screen.getByRole("button", { name: /^edit$/i }));
+    // Inline edit SMS item without changing Status dropdown -> omits parse_status so backend auto-promotes
     const row = screen.getByText("Unknown Merchant").closest("article")!;
+    expect(within(row).getByText("Needs Review")).toBeInTheDocument();
+    await user.click(within(row).getByRole("button", { name: /^edit$/i }));
     const merchantEditInput = within(row).getByLabelText(/^merchant$/i);
     await user.clear(merchantEditInput);
     await user.type(merchantEditInput, "Whole Foods");
     await user.click(within(row).getByRole("button", { name: /save changes/i }));
 
     expect(await screen.findByText("Whole Foods")).toBeInTheDocument();
+    const patchCall = fetchMock.mock.calls.find(
+      ([, init]) => init?.method === "PATCH"
+    );
+    expect(patchCall).toBeDefined();
+    const patchBody = JSON.parse(String(patchCall?.[1]?.body ?? "{}")) as Record<
+      string,
+      unknown
+    >;
+    expect(patchBody).not.toHaveProperty("parse_status");
+    const updatedRow = screen.getByText("Whole Foods").closest("article")!;
+    expect(within(updatedRow).queryByText("Needs Review")).not.toBeInTheDocument();
 
     // Clear source filter and test delete confirmation flow
     await user.selectOptions(screen.getByLabelText(/filter by source/i), "");

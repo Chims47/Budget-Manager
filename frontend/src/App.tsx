@@ -61,40 +61,75 @@ export function App() {
     return () => setUnauthorizedHandler(null);
   }, [handleUnauthorized]);
 
-  const loadData = useCallback(async () => {
+  useEffect(() => {
     if (!isAuthenticated) return;
 
+    const controller = new AbortController();
     setIsSummaryLoading(true);
+
+    void fetchSummary(month, controller.signal)
+      .then((summaryRes) => {
+        if (!controller.signal.aborted) {
+          setSummary(summaryRes);
+        }
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        if (err instanceof ApiError && err.status === 401) return;
+        setLedgerError(
+          err instanceof ApiError ? err.message : "Failed to load summary."
+        );
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setIsSummaryLoading(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, [isAuthenticated, month, refreshTick]);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+
+    const controller = new AbortController();
     setIsLedgerLoading(true);
     setLedgerError(null);
 
-    try {
-      const [summaryRes, expensesRes] = await Promise.all([
-        fetchSummary(month),
-        fetchExpenses({
-          month,
-          q: searchQuery.trim() || undefined,
-          source: sourceFilter || undefined,
-          category: categoryFilter.trim().toLowerCase() || undefined,
-          parse_status: needsReviewOnly ? "needs_review" : undefined,
-          limit: 100,
-          offset: 0,
-        }),
-      ]);
-      setSummary(summaryRes);
-      setExpenses(expensesRes.items);
-      setTotalExpenses(expensesRes.total);
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 401) {
-        return;
-      }
-      setLedgerError(
-        err instanceof ApiError ? err.message : "Failed to load expenses."
-      );
-    } finally {
-      setIsSummaryLoading(false);
-      setIsLedgerLoading(false);
-    }
+    void fetchExpenses(
+      {
+        month,
+        q: searchQuery.trim() || undefined,
+        source: sourceFilter || undefined,
+        category: categoryFilter.trim().toLowerCase() || undefined,
+        parse_status: needsReviewOnly ? "needs_review" : undefined,
+        limit: 100,
+        offset: 0,
+      },
+      controller.signal
+    )
+      .then((expensesRes) => {
+        if (!controller.signal.aborted) {
+          setExpenses(expensesRes.items);
+          setTotalExpenses(expensesRes.total);
+        }
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        if (err instanceof ApiError && err.status === 401) return;
+        setLedgerError(
+          err instanceof ApiError ? err.message : "Failed to load expenses."
+        );
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setIsLedgerLoading(false);
+        }
+      });
+
+    return () => controller.abort();
   }, [
     isAuthenticated,
     month,
@@ -102,11 +137,8 @@ export function App() {
     sourceFilter,
     categoryFilter,
     needsReviewOnly,
+    refreshTick,
   ]);
-
-  useEffect(() => {
-    void loadData();
-  }, [loadData, refreshTick]);
 
   function triggerRefresh() {
     setRefreshTick((t) => t + 1);

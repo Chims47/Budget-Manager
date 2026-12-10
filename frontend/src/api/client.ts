@@ -147,7 +147,8 @@ export async function verifyAndFetchSummary(
 }
 
 export async function fetchSummary(
-  month?: string
+  month?: string,
+  signal?: AbortSignal
 ): Promise<ExpenseSummaryResponse> {
   const params = new URLSearchParams();
   params.set("tz", getLocalTimeZone());
@@ -155,12 +156,14 @@ export async function fetchSummary(
     params.set("month", month);
   }
   return request<ExpenseSummaryResponse>(
-    `/api/v1/expenses/summary?${params.toString()}`
+    `/api/v1/expenses/summary?${params.toString()}`,
+    { signal }
   );
 }
 
 export async function fetchExpenses(
-  filters: ListExpensesParams = {}
+  filters: ListExpensesParams = {},
+  signal?: AbortSignal
 ): Promise<ExpenseListResponse> {
   const params = new URLSearchParams();
   params.set("tz", getLocalTimeZone());
@@ -173,7 +176,9 @@ export async function fetchExpenses(
   if (filters.limit !== undefined) params.set("limit", String(filters.limit));
   if (filters.offset !== undefined) params.set("offset", String(filters.offset));
 
-  return request<ExpenseListResponse>(`/api/v1/expenses?${params.toString()}`);
+  return request<ExpenseListResponse>(`/api/v1/expenses?${params.toString()}`, {
+    signal,
+  });
 }
 
 export async function captureExpense(
