@@ -59,7 +59,7 @@ Bind the Shortcut Input variables and Current Date (formatted as ISO 8601 with s
 {
   "source": "apple_pay",
   "amount": "<Shortcut Input: Amount>",
-  "currency": "USD",
+  "currency": "MYR",
   "merchant": "<Shortcut Input: Merchant>",
   "card_name": "<Shortcut Input: Name>",
   "occurred_at": "<Current Date (ISO 8601 with seconds)>",
@@ -67,7 +67,7 @@ Bind the Shortcut Input variables and Current Date (formatted as ISO 8601 with s
 }
 ```
 
-> **Tip:** If your Wallet card uses a currency other than `USD`, change `"currency"` to your 3-letter ISO-4217 code (e.g., `"CAD"`, `"EUR"`, `"GBP"`). Blank optional fields (`""`) are safely coerced to `null` by the backend.
+> **Tip:** Default currency is `MYR` (Malaysian Ringgit, displayed as `RM`; `"RM"` is also accepted as an alias). If your Wallet card uses another currency, change `"currency"` to your 3-letter ISO-4217 code (e.g., `"SGD"`, `"USD"`, `"EUR"`). Blank optional fields (`""`) are safely coerced to `null` by the backend.
 
 ---
 
@@ -137,7 +137,7 @@ Fast interactive entry for cash purchases, tips, or receipts from your Home Scre
 {
   "source": "shortcut_manual",
   "amount": "<Provided Amount>",
-  "currency": "USD",
+  "currency": "MYR",
   "merchant": "<Provided Merchant>",
   "category": "<Chosen Category>",
   "idempotency_key": "manual-<Shortcut UUID>"
