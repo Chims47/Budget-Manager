@@ -94,3 +94,39 @@ def test_workflow_c_manual_quick_entry_shortcut_and_retry(
     assert retry.status_code == 200
     assert retry.json()["deduplicated"] is True
     assert retry.json()["expense"]["id"] == first.json()["expense"]["id"]
+
+
+def test_workflow_d_tng_ewallet_screenshot_ocr_and_retry(
+    client: TestClient, auth_headers: dict[str, str]
+) -> None:
+    ocr_text = (
+        "Payment Successful\n"
+        "-RM 15.80\n"
+        "Merchant\n"
+        "ZUS COFFEE - SUBANG JAYA\n"
+        "Payment Method\n"
+        "Touch 'n Go eWallet\n"
+        "eWallet Balance: RM 245.60"
+    )
+    payload = {
+        "source": "tng_ewallet",
+        "raw_text": ocr_text,
+        "occurred_at": "2026-12-10T14:22:10+08:00",
+        "idempotency_key": "tng-9f8e7d6c-5b4a-4321-8765-abcdef123456",
+    }
+    first = client.post("/api/v1/expenses/capture", json=payload, headers=auth_headers)
+    assert first.status_code == 201
+    exp = first.json()["expense"]
+    assert exp["source"] == "tng_ewallet"
+    assert exp["amount_cents"] == 1580
+    assert exp["amount"] == "15.80"
+    assert exp["currency"] == "MYR"
+    assert exp["merchant"] == "ZUS COFFEE - SUBANG JAYA"
+    assert exp["raw_text"] == ocr_text
+    assert exp["parse_status"] == "parsed"
+
+    # Idempotent retry deduplicates cleanly
+    retry = client.post("/api/v1/expenses/capture", json=payload, headers=auth_headers)
+    assert retry.status_code == 200
+    assert retry.json()["deduplicated"] is True
+    assert retry.json()["expense"]["id"] == exp["id"]

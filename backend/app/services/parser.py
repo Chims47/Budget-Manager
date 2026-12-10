@@ -42,28 +42,64 @@ _CARD_SUFFIX_PREFIX_RE = re.compile(
 _MASKED_CARD_PREFIX_RE = re.compile(r"[*xX×]{2,}\s*$|\*\s*$")
 
 _BALANCE_PREFIX_RE = re.compile(
-    r"(?i)(?:\b(?:balance|bal|avail(?:able)?|limit|credit\s*limit|remaining|curr(?:ent)?\s*bal)\b"
+    r"(?i)(?:\b(?:e-?wallet\s+balance|new\s+balance|balance|bal|avail(?:able)?|limit|"
+    r"credit\s*limit|remaining|curr(?:ent)?\s*bal|baki(?:\s+semasa)?)\b"
     r"|(?:余额|可用(?:额度)?|额度|剩余))"
     r"(?:\s+(?:is|of|now|was|credit))*"
     r"\s*[:：\-]?\s*$"
 )
 _BALANCE_SUFFIX_RE = re.compile(
-    r"(?i)^\s*(?:\b(?:balance|bal|avail(?:able)?|limit|remaining)\b|(?:余额|可用|额度|剩余))"
+    r"(?i)^\s*(?:\b(?:balance|bal|avail(?:able)?|limit|remaining|baki)\b|(?:余额|可用|额度|剩余))"
 )
 
 _DATE_TIME_PREFIX_RE = re.compile(r"(?:\d[/-]\s*|\d:\s*)$")
 _DATE_TIME_SUFFIX_RE = re.compile(r"^(?:\s*[/-]\d|\s*:\d|\s*[年月日时分])")
 
+_NOISE_MERCHANT_LABELS = frozenset(
+    {
+        "touch 'n go ewallet",
+        "touch n go ewallet",
+        "tng ewallet",
+        "duitnow qr",
+        "duitnow",
+        "payment successful",
+        "payment method",
+        "transaction id",
+        "date/time",
+        "ewallet balance",
+    }
+)
+
 _MERCHANT_PATTERNS: tuple[re.Pattern[str], ...] = (
+    # Multiline receipt OCR labels (e.g., TNG eWallet "Merchant\nZUS COFFEE" or "Paid to\n...")
+    re.compile(
+        r"(?i)(?:^|\n)\s*(?:merchant(?:\s+name)?|paid\s+to|pay\s+to|"
+        r"transfer(?:red)?\s+to|recipient)\s*[:：]?\s*\n\s*([^\n.;!?]{2,80})"
+    ),
+    # Inline "Merchant: ..." / "Paid to: ..." / "Recipient: ..."
+    re.compile(
+        r"(?i)\b(?:merchant(?:\s+name)?|paid\s+to|pay\s+to|recipient)\s*[:：]\s*([^\n.,;!?]{2,60})"
+    ),
+    # "Payment of RM18.90 to MIXUE MALAYSIA was successful"
+    re.compile(
+        r"(?i)\bpayment\s+(?:of\s+)?(?:(?!\bpayment\b)[^\n!?]){0,80}?\bto\s+([^\n.,;!?]{2,60}?)"
+        r"(?=\s+(?:was|is|on|for|using|with|via|successful)\b|[.,;!?\n]|$)"
+    ),
+    # "You have paid RM 14.20 to 99 SPEEDMART via DuitNow QR"
+    re.compile(
+        r"(?i)\bpaid\s+(?:(?!\bpaid\b)[^\n!?]){0,80}?\bto\s+([^\n.,;!?]{2,60}?)"
+        r"(?=\s+(?:on|for|using|with|via|was)\b|[.,;!?\n]|$)"
+    ),
+    # "RM 8.50 deducted from your Touch 'n Go eWallet for TOLL - SPRINT"
+    re.compile(
+        r"(?i)\bdeducted\b[^\n!?]{0,80}?\bfor\s+([^\n.,;!?]{2,60}?)"
+        r"(?=\s+(?:on|using|with|via)\b|[.,;!?\n]|$)"
+    ),
     re.compile(
         r"(?i)(?:\bat|(?<!\w)@)\s+([^\n.,;!?]{2,60}?)"
         r"(?=\s+(?:on|for|using|with|via|dated)\b|[.,;!?\n]|$)"
     ),
-    re.compile(
-        r"(?i)\bpaid\s+(?:(?!\bpaid\b)[^\n!?]){0,80}?\bto\s+([^\n.,;!?]{2,60}?)"
-        r"(?=\s+(?:on|for|using|with)\b|[.,;!?\n]|$)"
-    ),
-    re.compile(r"(?i)\bmerchant[:\s]+([^\n.,;]{2,60})"),
+    re.compile(r"(?i)\bmerchant\s+([^\n.,;]{2,60})"),
     re.compile(r"在([^\s，。,]{2,40}?)(?:消费|支出|付款)"),
     re.compile(r"(?:商户|商家)[:：\s]+([^\n.,;，。]{2,40})"),
 )
@@ -350,10 +386,9 @@ def _extract_amount_and_tag(raw_text: str) -> tuple[int, str | None]:
 def extract_merchant(raw_text: str) -> str:
     """Extract merchant name using ordered deterministic patterns, else Unknown Merchant."""
     for pattern in _MERCHANT_PATTERNS:
-        match = pattern.search(raw_text)
-        if match:
+        for match in pattern.finditer(raw_text):
             candidate = match.group(1).strip(" \t\r\n.,;:-")
-            if len(candidate) >= 2:
+            if len(candidate) >= 2 and candidate.lower() not in _NOISE_MERCHANT_LABELS:
                 return candidate[:200]
     return "Unknown Merchant"
 
