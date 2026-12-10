@@ -55,7 +55,7 @@ def _isolate_test_state(_configure_test_environment: str, monkeypatch: pytest.Mo
 
     if _db_name_from_dsn(_configure_test_environment) == "budget_manager_test":
         with psycopg.connect(_configure_test_environment) as conn:
-            conn.execute("TRUNCATE TABLE expenses, monthly_budgets")
+            conn.execute("TRUNCATE TABLE expenses, monthly_budgets, category_budgets")
             conn.commit()
 
 

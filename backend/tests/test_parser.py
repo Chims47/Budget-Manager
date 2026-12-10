@@ -190,3 +190,44 @@ def test_unparseable_amount_raises() -> None:
 
     with pytest.raises(UnparseableAmountError):
         parse_expense_inputs(raw_text="Hello there, no numbers here")
+
+
+def test_myr_and_rm_parsing_and_default_currency() -> None:
+    assert parse_amount_to_cents("RM 28.50") == 2850
+    assert parse_amount_to_cents("RM12.90") == 1290
+    assert parse_amount_to_cents("45.00 MYR") == 4500
+
+    # Default currency is MYR when untagged
+    untagged = parse_expense_inputs(raw_text="Spent 18.50 at Village Park Nasi Lemak")
+    assert untagged.amount_cents == 1850
+    assert untagged.currency == "MYR"
+    assert untagged.merchant == "Village Park Nasi Lemak"
+
+    # Malaysian bank SMS formats with RM / MYR
+    maybank = parse_expense_inputs(
+        raw_text=(
+            "Maybank Alert: RM28.50 charged at Zus Coffee on card ending in 4321. "
+            "Avail bal RM 1,240.00."
+        )
+    )
+    assert maybank.amount_cents == 2850
+    assert maybank.currency == "MYR"
+    assert maybank.merchant == "Zus Coffee"
+    assert maybank.parse_status == "parsed"
+
+    cimb = parse_expense_inputs(
+        raw_text="CIMB: You paid MYR 64.90 to Jaya Grocer. Remaining balance MYR 900.00"
+    )
+    assert cimb.amount_cents == 6490
+    assert cimb.currency == "MYR"
+    assert cimb.merchant == "Jaya Grocer"
+
+    # RMB must still resolve to CNY, not MYR
+    rmb = parse_expense_inputs(raw_text="Spent RMB 42.00 at Luckin Coffee")
+    assert rmb.amount_cents == 4200
+    assert rmb.currency == "CNY"
+
+    # Bare $ still resolves to USD when default_currency is MYR
+    usd_sub = parse_expense_inputs(raw_text="Charged $20.00 at OpenAI")
+    assert usd_sub.amount_cents == 2000
+    assert usd_sub.currency == "USD"
