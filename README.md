@@ -113,13 +113,16 @@ From `backend/` (with `DATABASE_URL` pointing to an isolated local `budget_manag
 
 ```bash
 # Lint
-ruff check backend
+ruff check .
 
 # Run automated test suite (from backend/ or with PYTHONPATH=backend)
 pytest tests -v
 
-# Dependency vulnerability audit
+# Dependency vulnerability audit (install pip-audit outside requirements.txt)
+pip install pip-audit
 pip-audit -r requirements.txt
+# PowerShell equivalent:
+# .\.venv\Scripts\python -m pip install pip-audit; .\.venv\Scripts\python -m pip_audit -r requirements.txt
 ```
 
 ### Frontend

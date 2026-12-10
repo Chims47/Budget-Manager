@@ -72,7 +72,9 @@ jobs:
         run: pytest backend/tests -v
 
       - name: Run pip-audit dependency check
-        run: pip-audit -r backend/requirements.txt
+        run: |
+          pip install pip-audit
+          pip-audit -r backend/requirements.txt
 
   frontend:
     name: Frontend Test, Build & Audit
