@@ -1,8 +1,10 @@
 import { FormEvent, useState } from "react";
 import {
   ApiError,
+  DEFAULT_CURRENCY,
   deleteExpense,
   formatMinorUnits,
+  normalizeCurrencyInput,
   updateExpense,
 } from "../api/client";
 import type {
@@ -94,7 +96,7 @@ export function ExpenseLedger({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editMerchant, setEditMerchant] = useState("");
   const [editAmount, setEditAmount] = useState("");
-  const [editCurrency, setEditCurrency] = useState("USD");
+  const [editCurrency, setEditCurrency] = useState(DEFAULT_CURRENCY);
   const [editCategory, setEditCategory] = useState("");
   const [editCardName, setEditCardName] = useState("");
   const [editNotes, setEditNotes] = useState("");
@@ -157,7 +159,7 @@ export function ExpenseLedger({
     const payload: UpdateExpensePayload = {
       merchant: trimmedMerchant,
       amount: trimmedAmount,
-      currency: editCurrency.trim().toUpperCase(),
+      currency: normalizeCurrencyInput(editCurrency),
       category: editCategory.trim().toLowerCase() || "uncategorized",
       card_name: editCardName.trim() || null,
       notes: editNotes.trim() || null,

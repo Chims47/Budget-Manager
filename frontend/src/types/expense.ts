@@ -6,6 +6,8 @@ export type ExpenseSource =
 
 export type ParseStatus = "structured" | "parsed" | "needs_review";
 
+export type CategoryBudgetState = "ok" | "warning" | "over" | "unbudgeted";
+
 export interface Expense {
   id: string;
   amount_cents: number;
@@ -100,6 +102,55 @@ export interface ExpenseSummaryResponse {
 export interface MonthlyBudgetResponse {
   month: string;
   currency: string;
+  limit_cents: number;
+  limit_amount: string;
+}
+
+export interface CategoryBudgetStatus {
+  category: string;
+  currency: string;
+  limit_cents: number | null;
+  limit_amount: string | null;
+  spent_cents: number;
+  spent_amount: string;
+  remaining_cents: number | null;
+  remaining_amount: string | null;
+  utilization_pct: number | null;
+  expense_count: number;
+  status: CategoryBudgetState;
+}
+
+export interface BudgetPlanResponse {
+  month: string;
+  currency: string;
+  monthly_income_cents: number | null;
+  monthly_income_amount: string | null;
+  savings_target_cents: number | null;
+  savings_target_amount: string | null;
+  overall_limit_cents: number | null;
+  overall_limit_amount: string | null;
+  allocated_total_cents: number;
+  allocated_total_amount: string;
+  unallocated_cents: number | null;
+  unallocated_amount: string | null;
+  total_spent_cents: number;
+  total_spent_amount: string;
+  remaining_cents: number | null;
+  remaining_amount: string | null;
+  categories: CategoryBudgetStatus[];
+}
+
+export interface UpsertBudgetPlanPayload {
+  currency: string;
+  overall_limit_amount?: string;
+  monthly_income_amount?: string | null;
+  savings_target_amount?: string | null;
+}
+
+export interface CategoryBudgetResponse {
+  month: string;
+  currency: string;
+  category: string;
   limit_cents: number;
   limit_amount: string;
 }

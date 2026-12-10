@@ -222,3 +222,32 @@ export function EyeOffIcon(props: IconProps) {
     </BaseIcon>
   );
 }
+
+export function PieChartIcon(props: IconProps) {
+  return (
+    <BaseIcon {...props}>
+      <path d="M21.21 15.89A10 10 0 1 1 8 2.83" />
+      <path d="M22 12A10 10 0 0 0 12 2v10z" />
+    </BaseIcon>
+  );
+}
+
+export function RepeatCopyIcon(props: IconProps) {
+  return (
+    <BaseIcon {...props}>
+      <path d="m17 2 4 4-4 4" />
+      <path d="M3 11v-1a4 4 0 0 1 4-4h14" />
+      <path d="m7 22-4-4 4-4" />
+      <path d="M21 13v1a4 4 0 0 1-4 4H3" />
+    </BaseIcon>
+  );
+}
+
+export function ArrowUpRightIcon(props: IconProps) {
+  return (
+    <BaseIcon {...props}>
+      <path d="M7 17 17 7" />
+      <path d="M7 7h10v10" />
+    </BaseIcon>
+  );
+}

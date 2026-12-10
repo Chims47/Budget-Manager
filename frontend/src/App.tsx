@@ -6,10 +6,12 @@ import {
   getStoredToken,
   setUnauthorizedHandler,
 } from "./api/client";
+import { BudgetPlanner } from "./components/BudgetPlanner";
 import { ExpenseLedger } from "./components/ExpenseLedger";
 import {
   LedgerIcon,
   MoonIcon,
+  PieChartIcon,
   SmartphoneIcon,
   SunIcon,
   WalletLogoIcon,
@@ -24,7 +26,7 @@ import type {
   ExpenseSummaryResponse,
 } from "./types/expense";
 
-type ActiveTab = "ledger" | "shortcuts";
+type ActiveTab = "ledger" | "planner" | "shortcuts";
 type ColorTheme = "light" | "dark";
 
 const THEME_STORAGE_KEY = "bm_color_theme";
@@ -213,6 +215,14 @@ export function App() {
               </button>
               <button
                 type="button"
+                className={`tab-btn ${activeTab === "planner" ? "active" : ""}`}
+                onClick={() => setActiveTab("planner")}
+              >
+                <PieChartIcon size={16} />
+                <span>Budget Planner</span>
+              </button>
+              <button
+                type="button"
                 className={`tab-btn ${activeTab === "shortcuts" ? "active" : ""}`}
                 onClick={() => setActiveTab("shortcuts")}
               >
@@ -282,6 +292,17 @@ export function App() {
                 }}
               />
             </div>
+          ) : activeTab === "planner" ? (
+            <BudgetPlanner
+              month={month}
+              onMonthChange={setMonth}
+              refreshTick={refreshTick}
+              onPlanMutated={triggerRefresh}
+              onInspectCategory={(category) => {
+                setCategoryFilter(category);
+                setActiveTab("ledger");
+              }}
+            />
           ) : (
             <div className="workspace-grid">
               <div className="sidebar-stack">

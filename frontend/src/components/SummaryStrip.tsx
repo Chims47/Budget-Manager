@@ -1,5 +1,10 @@
 import { FormEvent, useState } from "react";
-import { ApiError, formatMinorUnits, upsertMonthlyBudget } from "../api/client";
+import {
+  ApiError,
+  DEFAULT_CURRENCY,
+  formatMinorUnits,
+  upsertMonthlyBudget,
+} from "../api/client";
 import type {
   CurrencyTotal,
   ExpenseSource,
@@ -74,7 +79,7 @@ export function SummaryStrip({
 }: SummaryStripProps) {
   const [editingCurrency, setEditingCurrency] = useState<string | null>(null);
   const [budgetInput, setBudgetInput] = useState("");
-  const [newBudgetCurrency, setNewBudgetCurrency] = useState("USD");
+  const [newBudgetCurrency, setNewBudgetCurrency] = useState(DEFAULT_CURRENCY);
   const [showNewBudgetForm, setShowNewBudgetForm] = useState(false);
   const [savingBudget, setSavingBudget] = useState(false);
   const [budgetError, setBudgetError] = useState<string | null>(null);
@@ -194,7 +199,9 @@ export function SummaryStrip({
       ) : totals.length === 0 ? (
         <div className="currency-card">
           <div className="spent-label">Total spent in {month}</div>
-          <div className="spent-amount tabular-nums">$0.00</div>
+          <div className="spent-amount tabular-nums">
+            {formatMinorUnits(0, DEFAULT_CURRENCY)}
+          </div>
           <p className="muted" style={{ margin: "0 0 12px" }}>
             No expenses or monthly budget recorded yet for {month}.
           </p>

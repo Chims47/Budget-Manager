@@ -1,5 +1,10 @@
 import { FormEvent, useState } from "react";
-import { ApiError, captureExpense } from "../api/client";
+import {
+  ApiError,
+  captureExpense,
+  DEFAULT_CURRENCY,
+  normalizeCurrencyInput,
+} from "../api/client";
 import { PlusIcon } from "./Icons";
 
 interface QuickEntryFormProps {
@@ -29,7 +34,7 @@ function createIdempotencyKey(): string {
 
 export function QuickEntryForm({ onExpenseCaptured }: QuickEntryFormProps) {
   const [amount, setAmount] = useState("");
-  const [currency, setCurrency] = useState("USD");
+  const [currency, setCurrency] = useState(DEFAULT_CURRENCY);
   const [merchant, setMerchant] = useState("");
   const [category, setCategory] = useState("food");
   const [cardName, setCardName] = useState("");
@@ -56,9 +61,9 @@ export function QuickEntryForm({ onExpenseCaptured }: QuickEntryFormProps) {
       return;
     }
 
-    const normalizedCurrency = currency.trim().toUpperCase() || "USD";
+    const normalizedCurrency = normalizeCurrencyInput(currency);
     if (!/^[A-Z]{3}$/.test(normalizedCurrency)) {
-      setErrorMsg("Currency must be a 3-letter ISO code (e.g. USD).");
+      setErrorMsg("Currency must be a 3-letter ISO code (e.g. MYR or RM).");
       return;
     }
 
