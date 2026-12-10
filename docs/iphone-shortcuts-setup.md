@@ -146,7 +146,42 @@ Fast interactive entry for cash purchases, tips, or receipts from your Home Scre
 
 ---
 
-## 5. Verification & Troubleshooting
+## 5. Workflow D — Touch 'n Go eWallet (iPhone 1-Tap Screenshot OCR)
+
+Because Apple iOS does not expose third-party app push notifications (such as Touch 'n Go eWallet alerts) as Shortcuts automation triggers, the fastest zero-typing way to capture DuitNow QR and TNG eWallet payments on iPhone is **1-Tap Screenshot OCR**:
+
+### Trigger Setup (Recommended: Back Tap or Action Button)
+1. Open **Shortcuts** -> **Shortcuts** tab -> **+** and name it `Log TNG Receipt`.
+2. Add these 4 actions in order:
+   - **Take Screenshot**
+   - **Extract Text from Image** *(pass Screenshot as input)*
+   - **UUID** *(for `idempotency_key`)*
+   - **Get Contents of URL**:
+     - **URL**: `https://<your-api-host>/api/v1/expenses/capture`
+     - **Method**: `POST`
+     - **Headers**:
+       - `Authorization`: `Bearer <YOUR_CAPTURE_TOKEN>`
+       - `Content-Type`: `application/json`
+     - **Request Body**: `JSON`
+3. Bind `Log TNG Receipt` to **Settings -> Accessibility -> Touch -> Back Tap -> Double Tap** (or the **Action Button** on iPhone 15 Pro / 16 series).
+4. Optional reminder: add a Shortcuts Automation **App -> Touch 'n Go eWallet -> Is Closed** to remind you or launch quick entry after paying.
+
+### JSON Body (matches `ShortcutsGuide.tsx`)
+
+```json
+{
+  "source": "tng_ewallet",
+  "raw_text": "<Extracted Text from Image>",
+  "occurred_at": "<Current Date (ISO 8601 with seconds)>",
+  "idempotency_key": "tng-<Shortcut UUID>"
+}
+```
+
+> **Android alternative:** On Android, MacroDroid or Tasker can listen directly to Touch 'n Go eWallet notifications (`my.com.tngdigital.ewallet`) and `POST` the notification text to the exact same payload (`source: "tng_ewallet"`).
+
+---
+
+## 6. Verification & Troubleshooting
 
 ### Quick Command-Line Test
 

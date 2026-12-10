@@ -21,6 +21,7 @@ import {
   GlobeWebIcon,
   LedgerIcon,
   MessageSmsIcon,
+  QrCodeIcon,
   ReceiptProofIcon,
   SearchIcon,
   TrashIcon,
@@ -47,6 +48,7 @@ const SOURCE_LABELS: Record<ExpenseSource, string> = {
   sms: "SMS",
   shortcut_manual: "Shortcut",
   web_manual: "Web",
+  tng_ewallet: "Touch 'n Go",
 };
 
 function SourceAvatarIcon({ source }: { source: ExpenseSource }) {
@@ -59,6 +61,8 @@ function SourceAvatarIcon({ source }: { source: ExpenseSource }) {
       return <BoltShortcutIcon size={18} />;
     case "web_manual":
       return <GlobeWebIcon size={18} />;
+    case "tng_ewallet":
+      return <QrCodeIcon size={18} />;
   }
 }
 
@@ -254,6 +258,7 @@ export function ExpenseLedger({
           }
         >
           <option value="">All channels</option>
+          <option value="tng_ewallet">Touch &apos;n Go eWallet</option>
           <option value="apple_pay">Apple Pay</option>
           <option value="sms">SMS</option>
           <option value="shortcut_manual">Shortcut</option>

@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator,
 
 from app.services.parser import MAX_AMOUNT_CENTS, normalize_blank, parse_amount_to_cents
 
-ExpenseSource = Literal["apple_pay", "sms", "shortcut_manual", "web_manual"]
+ExpenseSource = Literal["apple_pay", "sms", "shortcut_manual", "web_manual", "tng_ewallet"]
 ParseStatus = Literal["structured", "parsed", "needs_review"]
 
 

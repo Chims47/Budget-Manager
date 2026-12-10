@@ -20,7 +20,7 @@ FRONTEND_DIST_DIR = REPO_ROOT / "frontend" / "dist"
 def _parse_doc_workflow_templates() -> dict[str, dict[str, Any]]:
     content = SHORTCUTS_DOC_PATH.read_text(encoding="utf-8")
     blocks = re.findall(r"```json\s*\n(\{.*?\})\s*\n```", content, flags=re.DOTALL)
-    assert len(blocks) == 3, f"Expected 3 JSON blocks in {SHORTCUTS_DOC_PATH}, found {len(blocks)}"
+    assert len(blocks) == 4, f"Expected 4 JSON blocks in {SHORTCUTS_DOC_PATH}, found {len(blocks)}"
     templates: dict[str, dict[str, Any]] = {}
     for block in blocks:
         parsed = json.loads(block)
@@ -32,12 +32,12 @@ def _parse_doc_workflow_templates() -> dict[str, dict[str, Any]]:
 def _parse_ui_workflow_templates() -> dict[str, dict[str, Any]]:
     content = SHORTCUTS_COMPONENT_PATH.read_text(encoding="utf-8")
     matches = re.findall(
-        r"const WORKFLOW_[ABC]_JSON = JSON\.stringify\(\s*(\{.*?\}),\s*null,\s*2\s*\);",
+        r"const WORKFLOW_[ABCD]_JSON = JSON\.stringify\(\s*(\{.*?\}),\s*null,\s*2\s*\);",
         content,
         flags=re.DOTALL,
     )
-    assert len(matches) == 3, (
-        f"Expected 3 workflow JSON constants in {SHORTCUTS_COMPONENT_PATH}, found {len(matches)}"
+    assert len(matches) == 4, (
+        f"Expected 4 workflow JSON constants in {SHORTCUTS_COMPONENT_PATH}, found {len(matches)}"
     )
     templates: dict[str, dict[str, Any]] = {}
     for raw_obj in matches:
@@ -66,7 +66,7 @@ def test_docs_and_ui_shortcuts_templates_match_and_have_no_secrets() -> None:
     doc_templates = _parse_doc_workflow_templates()
     ui_templates = _parse_ui_workflow_templates()
 
-    assert set(doc_templates.keys()) == {"apple_pay", "sms", "shortcut_manual"}
+    assert set(doc_templates.keys()) == {"apple_pay", "sms", "shortcut_manual", "tng_ewallet"}
     assert doc_templates == ui_templates
 
     doc_text = SHORTCUTS_DOC_PATH.read_text(encoding="utf-8")

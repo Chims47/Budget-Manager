@@ -231,3 +231,62 @@ def test_myr_and_rm_parsing_and_default_currency() -> None:
     usd_sub = parse_expense_inputs(raw_text="Charged $20.00 at OpenAI")
     assert usd_sub.amount_cents == 2000
     assert usd_sub.currency == "USD"
+
+
+def test_tng_ewallet_ocr_and_notification_formats() -> None:
+    # 1. Multiline Touch 'n Go eWallet DuitNow QR OCR screenshot with -RM outflow & eWallet Balance
+    tng_ocr_receipt = (
+        "Payment Successful\n"
+        "-RM 15.80\n"
+        "Merchant\n"
+        "ZUS COFFEE - SUBANG JAYA\n"
+        "Payment Method\n"
+        "Touch 'n Go eWallet\n"
+        "eWallet Balance: RM 245.60\n"
+        "Date/Time\n"
+        "10/12/2026 14:22:10"
+    )
+    parsed_ocr = parse_expense_inputs(raw_text=tng_ocr_receipt)
+    assert parsed_ocr.amount_cents == 1580
+    assert parsed_ocr.currency == "MYR"
+    assert parsed_ocr.merchant == "ZUS COFFEE - SUBANG JAYA"
+    assert parsed_ocr.parse_status == "parsed"
+
+    # 2. Multiline "Paid to" OCR screen
+    tng_paid_to_ocr = (
+        "Payment Successful\n"
+        "RM 12.50\n"
+        "Paid to\n"
+        "NASI LEMAK VILLAGE PARK\n"
+        "Baki Semasa: RM 88.40"
+    )
+    parsed_paid_to = parse_expense_inputs(raw_text=tng_paid_to_ocr)
+    assert parsed_paid_to.amount_cents == 1250
+    assert parsed_paid_to.currency == "MYR"
+    assert parsed_paid_to.merchant == "NASI LEMAK VILLAGE PARK"
+    assert parsed_paid_to.parse_status == "parsed"
+
+    # 3. TnG push notification / email receipt phrasing
+    tng_notif = parse_expense_inputs(
+        raw_text="Payment of RM 18.90 to MIXUE MALAYSIA was successful. eWallet Balance: RM 110.10."
+    )
+    assert tng_notif.amount_cents == 1890
+    assert tng_notif.currency == "MYR"
+    assert tng_notif.merchant == "MIXUE MALAYSIA"
+    assert tng_notif.parse_status == "parsed"
+
+    # 4. TnG DuitNow QR notification
+    tng_duitnow = parse_expense_inputs(
+        raw_text="You have paid RM 14.20 to 99 SPEEDMART via DuitNow QR."
+    )
+    assert tng_duitnow.amount_cents == 1420
+    assert tng_duitnow.currency == "MYR"
+    assert tng_duitnow.merchant == "99 SPEEDMART"
+
+    # 5. TnG Toll deduction notification
+    tng_toll = parse_expense_inputs(
+        raw_text="RM 8.50 deducted from your Touch 'n Go eWallet for TOLL - SPRINT on 10/12/2026."
+    )
+    assert tng_toll.amount_cents == 850
+    assert tng_toll.currency == "MYR"
+    assert tng_toll.merchant == "TOLL - SPRINT"
