@@ -18,10 +18,8 @@ MIGRATIONS_DIR = Path(__file__).resolve().parent / "migrations"
 def _apply_migrations_on_conn(conn: psycopg.Connection) -> list[str]:
     applied_now: list[str] = []
 
-    conn.execute("SELECT pg_advisory_lock(%s)", (ADVISORY_LOCK_ID,))
-    if not conn.autocommit:
-        conn.commit()
-    try:
+    with conn.transaction():
+        conn.execute("SELECT pg_advisory_xact_lock(%s)", (ADVISORY_LOCK_ID,))
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -30,12 +28,8 @@ def _apply_migrations_on_conn(conn: psycopg.Connection) -> list[str]:
             )
             """
         )
-        if not conn.autocommit:
-            conn.commit()
 
         rows = conn.execute("SELECT version FROM schema_migrations").fetchall()
-        if not conn.autocommit:
-            conn.commit()
         already_applied = {row[0] for row in rows}
 
         sql_files = sorted(MIGRATIONS_DIR.glob("*.sql"))
@@ -45,38 +39,24 @@ def _apply_migrations_on_conn(conn: psycopg.Connection) -> list[str]:
                 continue
 
             sql_text = sql_path.read_text(encoding="utf-8")
-            with conn.transaction():
-                conn.execute(sql_text)
-                conn.execute(
-                    "INSERT INTO schema_migrations (version) VALUES (%s) "
-                    "ON CONFLICT (version) DO NOTHING",
-                    (version,),
-                )
-            if not conn.autocommit:
-                conn.commit()
+            conn.execute(sql_text)
+            conn.execute(
+                "INSERT INTO schema_migrations (version) VALUES (%s) "
+                "ON CONFLICT (version) DO NOTHING",
+                (version,),
+            )
             applied_now.append(version)
             logger.info("Applied migration %s", version)
 
-        return applied_now
-    finally:
-        if not conn.autocommit:
-            try:
-                conn.rollback()
-            except Exception:
-                pass
-        try:
-            conn.execute("SELECT pg_advisory_unlock(%s)", (ADVISORY_LOCK_ID,))
-            if not conn.autocommit:
-                conn.commit()
-        except Exception:
-            logger.warning("Failed to release advisory lock %s cleanly", ADVISORY_LOCK_ID)
+    return applied_now
 
 
 def run_migrations(dsn_or_conn: str | psycopg.Connection | None = None) -> list[str]:
     """Run all pending ``.sql`` migrations in sorted filename order.
 
-    Acquires PostgreSQL advisory lock ``78421091`` on the active connection and
-    always releases it in ``finally``. Returns the list of newly applied filenames.
+    Acquires PostgreSQL transaction-scoped advisory lock ``78421091`` inside a
+    single transaction so PgBouncer transaction pooling (Neon ``-pooler``)
+    releases the lock atomically on commit or rollback.
     """
     if isinstance(dsn_or_conn, psycopg.Connection):
         return _apply_migrations_on_conn(dsn_or_conn)
