@@ -71,6 +71,11 @@ _NOISE_MERCHANT_LABELS = frozenset(
 )
 
 _MERCHANT_PATTERNS: tuple[re.Pattern[str], ...] = (
+    # Real TNG eWallet notification: "GRAB MAKATI: RM24.76 has been deducted from your TNG eWallet."
+    re.compile(
+        r"(?i)(?:^|\n)\s*([A-Za-z0-9][^\n:]{1,60}?)\s*:\s*"
+        r"(?:MYR|RM(?!B))\s*\d[\d,]*(?:\.\d+)?\s+has\s+been\s+deducted"
+    ),
     # Multiline receipt OCR labels (e.g., TNG eWallet "Merchant\nZUS COFFEE" or "Paid to\n...")
     re.compile(
         r"(?i)(?:^|\n)\s*(?:merchant(?:\s+name)?|paid\s+to|pay\s+to|"
@@ -85,9 +90,9 @@ _MERCHANT_PATTERNS: tuple[re.Pattern[str], ...] = (
         r"(?i)\bpayment\s+(?:of\s+)?(?:(?!\bpayment\b)[^\n!?]){0,80}?\bto\s+([^\n.,;!?]{2,60}?)"
         r"(?=\s+(?:was|is|on|for|using|with|via|successful)\b|[.,;!?\n]|$)"
     ),
-    # "You have paid RM 14.20 to 99 SPEEDMART via DuitNow QR"
+    # "You have paid RM 14.20 to 99 SPEEDMART" / "paid RM210.00 for TNG DIGITAL REMITTANCE"
     re.compile(
-        r"(?i)\bpaid\s+(?:(?!\bpaid\b)[^\n!?]){0,80}?\bto\s+([^\n.,;!?]{2,60}?)"
+        r"(?i)\bpaid\s+(?:(?!\bpaid\b)[^\n!?]){0,80}?\b(?:to|for)\s+([^\n.,;!?]{2,60}?)"
         r"(?=\s+(?:on|for|using|with|via|was)\b|[.,;!?\n]|$)"
     ),
     # "RM 8.50 deducted from your Touch 'n Go eWallet for TOLL - SPRINT"
