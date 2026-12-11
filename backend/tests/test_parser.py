@@ -290,3 +290,25 @@ def test_tng_ewallet_ocr_and_notification_formats() -> None:
     assert tng_toll.amount_cents == 850
     assert tng_toll.currency == "MYR"
     assert tng_toll.merchant == "TOLL - SPRINT"
+
+    # 6. Real TnG iOS notification: "You have paid RM210.00 for TNG DIGITAL REMITTANCE."
+    tng_remit = parse_expense_inputs(
+        raw_text="Payment\nYou have paid RM210.00 for TNG DIGITAL REMITTANCE."
+    )
+    assert tng_remit.amount_cents == 21000
+    assert tng_remit.currency == "MYR"
+    assert tng_remit.merchant == "TNG DIGITAL REMITTANCE"
+    assert tng_remit.parse_status == "parsed"
+
+    # 7. Real TnG iOS notification: "GRAB MAKATI: RM24.76 has been deducted from your TNG eWallet."
+    tng_grab = parse_expense_inputs(
+        raw_text=(
+            "Payment To: GRAB...\n"
+            "GRAB MAKATI: RM24.76 has been deducted from your TNG eWallet.\n"
+            "Transaction Reference No. 356344380814214"
+        )
+    )
+    assert tng_grab.amount_cents == 2476
+    assert tng_grab.currency == "MYR"
+    assert tng_grab.merchant == "GRAB MAKATI"
+    assert tng_grab.parse_status == "parsed"
